@@ -56,6 +56,13 @@
 		</template>
 
 		<template v-if="data" #footer>
+			<NetPayEquation
+				v-if="data.salary_slip"
+				:gross-pay="data.salary_slip.gross_pay"
+				:total-deduction="data.salary_slip.total_deduction"
+				:net-pay="data.salary_slip.net_pay"
+				:currency="data.salary_slip.currency"
+			/>
 			<div class="ml-auto flex flex-wrap justify-end gap-2">
 				<Button v-if="data.salary_slip" icon-left="lucide-receipt" label="Salary slip" :route="routeFor('Salary Slip', data.salary_slip.name)!" />
 				<Button :variant="canAssign ? 'subtle' : 'solid'" icon-left="lucide-user" label="Employee master" :route="routeFor('Employee', data.name)!" />
@@ -74,6 +81,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { Avatar, Button } from "frappe-ui"
+import NetPayEquation from "@/components/NetPayEquation.vue"
 import QuickViewFigures from "@/components/QuickViewFigures.vue"
 import QuickViewShell from "@/components/QuickViewShell.vue"
 import SalarySlipBreakdown from "@/components/SalarySlipBreakdown.vue"

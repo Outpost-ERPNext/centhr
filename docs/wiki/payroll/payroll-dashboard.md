@@ -47,6 +47,7 @@ Select the name of an employee on any tab to see the employee:
 - The header shows the employee ID, the status, the monthly base salary, the payroll status of the cycle and the net pay.
 - The cards show the salary structure, the bank details, the employment details and the contact details.
 - **Salary slip of this cycle** shows the work days, absent days, days of leave without pay (LWP) and paid days, and then every earning and deduction of the salary slip.
+- The bottom line shows gross pay less total deductions as the net payable.
 
 Select a salary slip on the **Payroll Processing** tab to see the salary slip:
 

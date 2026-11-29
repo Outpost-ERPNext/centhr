@@ -41,15 +41,7 @@
 		</template>
 
 		<template v-if="slip" #footer>
-			<div class="flex flex-wrap items-center gap-2">
-				<template v-for="item in equation" :key="item.label">
-					<span v-if="item.sign" class="text-[15px] text-ch-ink-3" aria-hidden="true">{{ item.sign }}</span>
-					<div class="rounded-4 border px-3 py-1.5" :class="item.tone ? `border-transparent bg-ch-${item.tone}-bg text-ch-${item.tone}-ink` : 'border-ch-line text-ch-ink'">
-						<div class="text-[10.5px] font-medium uppercase tracking-wide" :class="item.tone ? '' : 'text-ch-ink-3'">{{ item.label }}</div>
-						<div class="text-[14px] font-semibold tabular-nums">{{ money(item.value) }}</div>
-					</div>
-				</template>
-			</div>
+			<NetPayEquation :gross-pay="slip.gross_pay" :total-deduction="slip.total_deduction" :net-pay="slip.net_pay" :currency="slip.currency" />
 			<div class="ml-auto flex flex-wrap gap-2">
 				<Button v-if="editable" icon-left="lucide-refresh-cw" label="Recalculate" @click="$emit('action', 'recalculate', slip.name)" />
 				<Button icon-left="lucide-file-text" label="View salary slip" :route="routeFor('Salary Slip', slip.name)!" />
@@ -62,6 +54,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { Button } from "frappe-ui"
+import NetPayEquation from "@/components/NetPayEquation.vue"
 import QuickViewFigures from "@/components/QuickViewFigures.vue"
 import QuickViewShell from "@/components/QuickViewShell.vue"
 import SalarySlipBreakdown from "@/components/SalarySlipBreakdown.vue"
@@ -102,12 +95,6 @@ const figures = computed(() => [
 	{ label: "Deductions", value: `−${money(slip.value!.total_deduction)}` },
 	{ label: "Net pay", value: money(slip.value!.net_pay), tone: netTone.value },
 ])
-const equation = computed<{ label: string; value: number; sign?: string; tone?: Tone }[]>(() => [
-	{ label: "Gross pay", value: slip.value!.gross_pay },
-	{ label: "Total deductions", value: slip.value!.total_deduction, sign: "−" },
-	{ label: "Net payable", value: slip.value!.net_pay, sign: "=", tone: netTone.value },
-])
-
 const days = (value: number | null) => (value === null ? "—" : `${formatNumber(value)}d`)
 const compared = computed<{ label: string; value: string; tone?: Tone }[]>(() => {
 	const row = props.comparison!
