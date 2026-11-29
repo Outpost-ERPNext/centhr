@@ -1,36 +1,65 @@
 <template>
-	<Dialog v-model:open="open" :title="`Payroll settings · ${company}`" size="2xl">
-		<div v-if="settings" class="flex flex-col gap-5 text-[13px]">
-			<section class="flex flex-col gap-3">
-				<h3 class="font-medium text-ch-ink">Pay cycle of {{ company }}</h3>
-				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-					<FormControl :model-value="settings.frequency" label="Frequency" disabled description="CentHR runs monthly pay cycles." />
-					<FormControl v-model="startDay" type="number" label="Pay cycle starts on day" :min="1" :max="28" :disabled="!settings.can_edit" />
+	<Dialog v-model:open="open" size="2xl">
+		<template #title>
+			<div class="flex items-center gap-2.5">
+				<span class="flex size-8 shrink-0 items-center justify-center rounded-4 bg-ch-subtle text-ch-ink-2" aria-hidden="true">
+					<span class="lucide-settings size-4" />
+				</span>
+				<div class="min-w-0">
+					<h3 class="truncate text-[16px] font-semibold leading-5 text-ch-ink">Payroll settings and pay cycle</h3>
+					<p class="truncate text-[12.5px] text-ch-ink-3">{{ company }}</p>
 				</div>
-				<p class="text-ch-ink-3">{{ cycleExample }}</p>
-				<p v-if="nextCycle" class="rounded-4 bg-ch-subtle px-3 py-2 text-ch-ink-2">
-					Next cycle: <b class="text-ch-ink">{{ formatDateShort(nextCycle.from) }} → {{ formatDateShort(nextCycle.to) }}</b>
-				</p>
-				<label class="flex items-start gap-2">
-					<Checkbox v-model="autoRecover" :disabled="!settings.can_edit" />
-					<span>
-						<span class="text-ch-ink">Recover overdue advances in payroll</span>
-						<span class="block text-ch-ink-3">
-							When payroll is generated, employee advances that are past their due date are deducted from that cycle's salary.
-							{{ settings.recovery_component ? `Deducted as ${settings.recovery_component}.` : "Needs the IOU Recovery Salary Component in CentHr Settings." }}
-						</span>
-					</span>
-				</label>
-				<div>
-					<Button icon-left="lucide-lock" label="Confidential batches and auto-attendance" @click="rulesOpen = true" />
-				</div>
-			</section>
+			</div>
+		</template>
 
-			<section class="flex flex-col gap-3 border-t border-ch-line pt-4">
-				<div class="flex flex-wrap items-center gap-2">
-					<h3 class="font-medium text-ch-ink">How salaries are worked out</h3>
-					<StatusBadge pill tone="amber" status="Applies to all companies" />
+		<div v-if="settings" class="flex flex-col gap-3 text-[13px]">
+			<SettingsSection title="Pay cycle and cut-off dates" icon="lucide-calendar-days">
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+					<FormControl v-model="startDay" type="number" label="Cycle starts on day" required :min="1" :max="28" :disabled="!settings.can_edit" />
+					<FormControl :model-value="endDay" label="Cycle ends on day" disabled />
+					<FormControl :model-value="settings.frequency" label="Payroll frequency" disabled />
 				</div>
+				<div v-if="nextCycle" class="flex flex-wrap items-center gap-2 rounded-4 bg-ch-subtle px-3 py-2">
+					<span class="lucide-clock size-4 shrink-0 text-ch-ink-3" aria-hidden="true" />
+					<span class="font-medium text-ch-ink">Next cycle</span>
+					<span class="ml-auto flex items-center gap-2 tabular-nums">
+						<span class="rounded-3 bg-ch-surface px-2 py-0.5 font-medium text-ch-ink shadow-ch-xs">{{ formatDateShort(nextCycle.from) }}</span>
+						<span class="lucide-arrow-right size-3.5 text-ch-ink-3" aria-hidden="true" />
+						<span class="rounded-3 bg-ch-primary px-2 py-0.5 font-medium text-ch-on-primary">{{ formatDateShort(nextCycle.to) }}</span>
+					</span>
+				</div>
+				<p class="text-ch-ink-3">{{ cycleExample }} CentHR runs monthly pay cycles.</p>
+			</SettingsSection>
+
+			<SettingsSection title="Advances and recovery" icon="lucide-hand-coins">
+				<template #aside>
+					<StatusBadge pill :tone="autoRecover ? 'green' : 'amber'" :status="autoRecover ? 'Enabled' : 'Disabled'" />
+				</template>
+				<div class="rounded-4 border border-ch-line px-3 py-2.5">
+					<Switch
+						v-model="autoRecover"
+						label="Recover overdue advances in payroll"
+						:description="`When payroll is generated, employee advances that are past their due date are deducted from that cycle's salary. ${recoveryComponent}`"
+						:disabled="!settings.can_edit"
+					/>
+				</div>
+			</SettingsSection>
+
+			<SettingsSection title="Confidential batches and auto-attendance" icon="lucide-lock">
+				<template #aside>
+					<Button size="sm" icon-left="lucide-sliders-horizontal" label="Set up rules" @click="rulesOpen = true" />
+				</template>
+				<p class="text-ch-ink-3">
+					A confidential salary structure is paid in its own payroll batch and seen only by its role. A structure with automatic
+					attendance has its employees marked Present on unmarked working days.
+				</p>
+			</SettingsSection>
+
+			<SettingsSection title="How salaries are worked out" icon="lucide-calculator">
+				<template #aside>
+					<StatusBadge pill tone="amber" status="Applies to all companies" />
+					<Button size="sm" icon-left="lucide-external-link" label="Open in Desk" @click="openDesk" />
+				</template>
 				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<FormControl
 						v-model="site.payroll_based_on"
@@ -49,21 +78,23 @@
 						description="Used when working days are counted from attendance."
 					/>
 				</div>
-				<label v-for="flag in FLAGS" :key="flag.key" class="flex items-start gap-2">
-					<Checkbox :model-value="!!site[flag.key]" :disabled="!settings.can_edit" @update:model-value="(value) => (site[flag.key] = value ? 1 : 0)" />
-					<span>
-						<span class="text-ch-ink">{{ flag.label }}</span>
-						<span class="block text-ch-ink-3">{{ flag.hint }}</span>
-					</span>
-				</label>
-			</section>
+				<div v-for="flag in FLAGS" :key="flag.key" class="rounded-4 border border-ch-line px-3 py-2.5">
+					<Switch
+						:model-value="!!site[flag.key]"
+						:label="flag.label"
+						:description="flag.hint"
+						:disabled="!settings.can_edit"
+						@update:model-value="(value: boolean) => (site[flag.key] = value ? 1 : 0)"
+					/>
+				</div>
+			</SettingsSection>
 			<p v-if="!settings.can_edit" class="text-ch-ink-3">Only an HR Manager can change these settings.</p>
 		</div>
 		<div v-else class="flex justify-center py-8"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
 		<template #actions>
 			<div class="flex justify-end gap-2">
 				<Button label="Cancel" @click="open = false" />
-				<Button v-if="settings?.can_edit" variant="solid" label="Save" :disabled="!valid" :loading="saving" @click="save" />
+				<Button v-if="settings?.can_edit" variant="solid" label="Save settings" :disabled="!valid" :loading="saving" @click="save" />
 			</div>
 		</template>
 	</Dialog>
@@ -73,11 +104,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Button, Checkbox, Dialog, FormControl, LoadingIndicator, toast } from "frappe-ui"
+import { Button, Dialog, FormControl, LoadingIndicator, Switch, toast } from "frappe-ui"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { clearPayrollCycles } from "@/data/payroll"
 import { getPayrollSettings, savePayrollSettings, type PayrollSettings, type SiteSettings } from "@/data/payrollDashboard"
 import { addDays, formatDateShort, toISODate, today } from "@/utils/format"
+import SettingsSection from "./SettingsSection.vue"
 import StructureRulesDialog from "./StructureRulesDialog.vue"
 
 const FLAGS: { key: "include_holidays_in_total_working_days" | "process_payroll_accounting_entry_based_on_employee"; label: string; hint: string }[] = [
@@ -117,6 +149,11 @@ watch(open, async (value) => {
 
 const day = computed(() => Number(startDay.value))
 const valid = computed(() => Number.isInteger(day.value) && day.value >= 1 && day.value <= 28)
+/** The day before the next cycle starts; a cycle from day 1 ends with its month. */
+const endDay = computed(() => (!valid.value ? "" : day.value === 1 ? "Last day of the month" : `${day.value - 1}`))
+const recoveryComponent = computed(() =>
+	settings.value?.recovery_component ? `Deducted as ${settings.value.recovery_component}.` : "Needs the IOU Recovery Salary Component in CentHr Settings."
+)
 const cycleExample = computed(() => {
 	if (!valid.value) return "Choose a day from 1 to 28."
 	if (day.value === 1) return "Calendar months: the July cycle runs from 1 July to 31 July."
@@ -132,6 +169,11 @@ const nextCycle = computed(() => {
 	const following = new Date(from.getFullYear(), from.getMonth() + 1, day.value)
 	return { from: toISODate(from), to: addDays(toISODate(following), -1) }
 })
+
+/** HRMS's own Payroll Settings hold the calculation rules, and more of them than are shown here. */
+function openDesk() {
+	window.open("/desk/payroll-settings", "_blank")
+}
 
 async function save() {
 	saving.value = true

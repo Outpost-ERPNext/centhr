@@ -79,6 +79,14 @@ def update_salary_slips(action: str, names: list[str] | str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+def export_salary_slips(
+	from_date: str, to_date: str, company: str | None = None, slips: list[str] | str | None = None
+):
+	"""The cycle's salary slips as an Excel payroll sheet; `slips` keeps the rows and order the page shows."""
+	processing.export_slips(Scope.make(from_date, to_date, company), parse(slips))
+
+
+@frappe.whitelist(methods=["POST"])
 def delete_negative_salary_slips(from_date: str, to_date: str, company: str | None = None) -> dict:
 	"""Delete the cycle's draft salary slips whose net pay is below zero."""
 	return processing.delete_negative_slips(Scope.make(from_date, to_date, company))

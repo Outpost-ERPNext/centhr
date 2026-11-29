@@ -281,6 +281,46 @@ class TestPayrollRun(PayrollTestCase):
 		master_sheet.remove(self.scope)
 		self.assertIsNone(reconcile.reconcile(self.scope)["sheet"])
 
+	def test_salary_slips_export_as_the_payroll_sheet(self):
+		from io import BytesIO
+
+		from openpyxl import load_workbook
+
+		slips = [
+			frappe._dict(
+				name=f"SLIP-{i}",
+				employee=e.name,
+				employee_name=e.employee_name,
+				department=e.department,
+				total_working_days=31,
+				payment_days=31 - i,
+				gross_pay=BASE,
+				total_deduction=100.5 * i,
+				net_pay=BASE - 100.5 * i,
+			)
+			for i, e in enumerate(self.staff)
+		]
+		ann, ben, cal = (e.name for e in self.staff)
+
+		# Cal's slip is filtered out on the page, and Ben is sorted above Ann there
+		with patch.object(Scope, "get_slips", return_value=slips):
+			processing.export_slips(self.scope, ["SLIP-1", "SLIP-0", "SLIP-GONE"])
+		sheet = load_workbook(BytesIO(frappe.response.filecontent)).active
+		rows = list(sheet.iter_rows(values_only=True))
+
+		self.assertEqual(
+			rows[0],
+			("Emp ID", "Employee Name", "Department", "Work Days", "Pay Days", "Gross Pay", "Total Deductions", "Net Pay", "Remarks"),
+		)
+		self.assertEqual([row[0] for row in rows[1:]], [ben, ann])
+		self.assertEqual(rows[1][3:], (31, 30, BASE, 100.5, BASE - 100.5, None))
+		# The header is dark, and the employee ID and net pay stand out in yellow down to the last row
+		fill = lambda cell: sheet[cell].fill.fgColor.rgb  # noqa: E731
+		self.assertEqual((fill("A1"), fill("I1")), ("FF1B1F5E", "FF1B1F5E"))
+		self.assertEqual((fill("A3"), fill("H3"), fill("B3"), fill("A4")), ("FFFFFF00", "FFFFFF00", "00000000", "00000000"))
+		self.assertEqual(sheet["H2"].number_format, "#,##0.00")
+		self.assertTrue(frappe.response.filename.endswith(".xlsx"))
+
 	def test_master_sheet_columns_are_mapped(self):
 		"""A sheet with its own headers is compared once HR maps them; the choice is the company's."""
 		ann = self.staff[0]

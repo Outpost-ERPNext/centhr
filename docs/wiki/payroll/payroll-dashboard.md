@@ -174,7 +174,7 @@ Select **Payroll settings** at the top of the dashboard. You must select a compa
 
 | Setting | Applies to | Meaning |
 |---|---|---|
-| **Pay cycle starts on day** | The company | Day 1 to 28. The dialog shows the dates of the next cycle. CentHR runs monthly cycles only |
+| **Cycle starts on day** | The company | Day 1 to 28. The dialog shows the day the cycle ends and the dates of the next cycle. CentHR runs monthly cycles only |
 | **Recover overdue advances in payroll** | The company | When you generate payroll, overdue advances are deducted from the salary of that cycle |
 | **Working days are counted from** | All companies | Leave or Attendance |
 | **A day without attendance counts as** | All companies | Present or Absent. Used when working days are counted from attendance |
@@ -185,7 +185,7 @@ The last four settings are the Payroll Settings of HRMS. A change applies to eve
 
 ### Confidential batches and auto-attendance
 
-In **Payroll settings**, select **Confidential batches and auto-attendance**. Add one rule for each salary structure that needs one.
+In **Payroll settings**, go to **Confidential batches and auto-attendance** and select **Set up rules**. Add one rule for each salary structure that needs one.
 
 | Field | Meaning |
 |---|---|

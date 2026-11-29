@@ -320,9 +320,8 @@ export interface SlipDetails extends Slip {
 }
 export const getSlipDetails = (name: string) => api<SlipDetails>(`${METHOD}.get_salary_slip_details`, { name })
 
-/** The cycle's salary slips as an Excel file, in the shared overview export. */
-export const exportSlips = (scope: Scope, employees: string[]) =>
-	downloadFile("centhr.api.salary_overview.export_salary_overview", { ...args(scope), employees })
+/** The cycle's salary slips as an Excel payroll sheet; `slips` keeps the rows and order the page shows. */
+export const exportSlips = (scope: Scope, slips: string[]) => downloadFile(`${METHOD}.export_salary_slips`, { ...args(scope), slips })
 
 /**
  * Data of one tab, loaded for the scope and reloaded when the company or cycle changes.

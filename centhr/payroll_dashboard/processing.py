@@ -3,7 +3,7 @@
 import frappe
 from frappe import _
 from frappe.utils import flt
-from frappe.utils.xlsxutils import build_xlsx_response
+from frappe.utils.xlsxutils import build_xlsx_response, make_xlsx
 
 from centhr.api.payroll import get_payroll_runs
 from centhr.payroll_dashboard import confidential
@@ -11,6 +11,28 @@ from centhr.payroll_dashboard.scope import Scope, totals
 
 SLIP_ACTIONS = ("submit", "recalculate", "delete")
 PAYOUT_HEADERS = ["Employee ID", "Employee Name", "Department", "Paid By", "Bank", "Account Number", "Net Pay", "Status"]
+# The payroll sheet as Finance keeps it: header, salary slip field and column width. Remarks is
+# left empty for them to fill in. The headers are ones the Excel reconciliation recognises.
+SLIP_EXPORT_COLUMNS = [
+	("Emp ID", "employee", 12),
+	("Employee Name", "employee_name", 34),
+	("Department", "department", 26),
+	("Work Days", "total_working_days", 11),
+	("Pay Days", "payment_days", 10),
+	("Gross Pay", "gross_pay", 16),
+	("Total Deductions", "total_deduction", 18),
+	("Net Pay", "net_pay", 16),
+	("Remarks", None, 32),
+]
+AMOUNT_FIELDS = ("gross_pay", "total_deduction", "net_pay")
+# The columns the eye looks for first: who, and what they take home
+HIGHLIGHTED_FIELDS = ("employee", "net_pay")
+SHEET_STYLES = [
+	{"bold": True, "font_color": "#FFFFFF", "bg_color": "#1B1F5E", "valign": "vcenter"},
+	{"bg_color": "#FFFF00"},
+	{"num_format": "#,##0.00"},
+]
+HEADER_STYLE, HIGHLIGHT_STYLE, AMOUNT_STYLE = range(3)
 
 
 def get_processing(scope: Scope) -> dict:
@@ -112,6 +134,43 @@ def export_payout_list(payroll_entry: str) -> None:
 		for row in payouts["rows"]
 	]
 	build_xlsx_response([PAYOUT_HEADERS, *data], f"Payout list {payroll_entry}")
+
+
+def export_slips(scope: Scope, names: list[str] | None = None) -> None:
+	"""The cycle's salary slips as an Excel payroll sheet: one row per slip with its days and pay.
+	`names` keeps the slips and the order the page shows."""
+	frappe.has_permission("Salary Slip", "read", throw=True)
+	slips = scope.get_slips()
+	if names is not None:
+		by_name = {slip.name: slip for slip in slips}
+		slips = [by_name[name] for name in names if name in by_name]
+
+	header = [_(label) for label, _field, _width in SLIP_EXPORT_COLUMNS]
+	rows = [[slip.get(field) if field else None for _label, field, _width in SLIP_EXPORT_COLUMNS] for slip in slips]
+	sheet = make_xlsx(
+		[header, *rows],
+		"Payroll",
+		column_widths=[width for _label, _field, width in SLIP_EXPORT_COLUMNS],
+		styles=slip_sheet_styles(len(rows)),
+	)
+	from frappe.desk.utils import provide_binary_file
+
+	provide_binary_file(
+		f"Payroll {scope.company or 'All Companies'} {scope.from_date} to {scope.to_date}",
+		"xlsx",
+		sheet.getvalue(),
+	)
+
+
+def slip_sheet_styles(row_count: int) -> dict:
+	"""A dark header row, amounts with two decimals, and the highlighted columns in yellow. Only the
+	cells that hold the sheet are styled, so the colour stops where the rows do."""
+	cells = {(0, column): [HEADER_STYLE] for column in range(len(SLIP_EXPORT_COLUMNS))}
+	for column, (_label, field, _width) in enumerate(SLIP_EXPORT_COLUMNS):
+		style = [HIGHLIGHT_STYLE] * (field in HIGHLIGHTED_FIELDS) + [AMOUNT_STYLE] * (field in AMOUNT_FIELDS)
+		if style:
+			cells.update({(row, column): style for row in range(1, row_count + 1)})
+	return {"styles": SHEET_STYLES, "cell_styles": cells}
 
 
 def update_slips(action: str, names: list[str]) -> dict:

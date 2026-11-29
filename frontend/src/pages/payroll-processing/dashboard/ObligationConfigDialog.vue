@@ -1,47 +1,69 @@
 <template>
-	<Dialog v-model:open="open" title="Statutory obligations" size="3xl">
+	<Dialog v-model:open="open" size="4xl">
+		<template #title>
+			<div class="flex flex-wrap items-center gap-2.5 pr-2">
+				<span class="flex size-8 shrink-0 items-center justify-center rounded-4 bg-ch-subtle text-ch-ink-2" aria-hidden="true">
+					<span class="lucide-shield size-4" />
+				</span>
+				<h3 class="text-[16px] font-semibold leading-5 text-ch-ink">{{ heading }}</h3>
+				<template v-if="!editing">
+					<span class="rounded-full bg-ch-green-bg px-2 py-0.5 text-[11.5px] font-medium text-ch-green-ink">{{ rows.length }} configured</span>
+					<div class="ml-auto flex items-center gap-2">
+						<Button v-if="rights.create" variant="solid" size="sm" icon-left="lucide-plus" label="Add obligation" @click="add({ company: company || undefined })" />
+						<Button size="sm" icon-left="lucide-external-link" label="Desk" tooltip="Open the list of statutory obligations in Desk" @click="openDesk" />
+					</div>
+				</template>
+			</div>
+		</template>
+
 		<div class="flex flex-col gap-3 text-[13px]">
 			<template v-if="!editing">
-				<div class="flex flex-wrap items-center gap-2">
-					<p class="mr-auto max-w-lg text-ch-ink-3">
-						Each obligation is a statutory payment, such as tax or pension, that payroll accrues to a liability account and that is paid by
-						a deadline.
-					</p>
-					<Button v-if="rights.create" variant="solid" icon-left="lucide-plus" label="Add obligation" @click="add({ company: company || undefined })" />
-				</div>
-				<div class="max-h-[52vh] overflow-auto rounded-4 border border-ch-line">
-					<table class="w-full min-w-[640px] text-left">
-						<thead class="sticky top-0 bg-ch-subtle text-ch-ink-3">
+				<div class="max-h-[56vh] overflow-auto rounded-4 border border-ch-line">
+					<table class="w-full min-w-[720px] text-left">
+						<thead class="sticky top-0 z-[1] bg-ch-subtle text-ch-ink-3">
 							<tr>
 								<th class="px-3 py-2 font-normal">Obligation</th>
-								<th class="px-3 py-2 font-normal">Liability account</th>
-								<th class="px-3 py-2 font-normal">Due</th>
+								<th v-if="!company" class="px-3 py-2 font-normal">Company</th>
+								<th class="px-3 py-2 font-normal">Deadline rule</th>
+								<th class="px-3 py-2 font-normal">Linked accounts</th>
 								<th class="px-3 py-2 font-normal">Status</th>
-								<th class="w-24 px-3 py-2" />
+								<th class="w-28 px-3 py-2" />
 							</tr>
 						</thead>
 						<tbody>
 							<tr v-for="row in rows" :key="row.name" class="border-t border-ch-line">
-								<td class="px-3 py-1.5">
-									<div class="font-medium text-ch-ink">{{ row.obligation_name }}</div>
-									<div v-if="!company" class="text-[12px] text-ch-ink-3">{{ row.company }}</div>
+								<td class="px-3 py-2 font-medium text-ch-ink">{{ row.obligation_name }}</td>
+								<td v-if="!company" class="px-3 py-2 text-ch-ink-2">{{ row.company }}</td>
+								<td class="px-3 py-2">
+									<span
+										class="inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[12px] font-medium"
+										:class="ruleClass(row)"
+									>
+										<span class="lucide-calendar-days size-3" aria-hidden="true" />
+										{{ deadlineRule(row) }}
+									</span>
 								</td>
-								<td class="px-3 py-1.5 text-ch-ink-2">{{ row.liability_account }}</td>
-								<td class="px-3 py-1.5 text-ch-ink-2">{{ row.frequency }}, day {{ row.due_day }}</td>
-								<td class="px-3 py-1.5"><StatusBadge pill :tone="row.disabled ? 'gray' : 'green'" :status="row.disabled ? 'Disabled' : 'Active'" /></td>
-								<td class="px-3 py-1.5">
+								<td class="px-3 py-2">
+									<div class="text-ch-ink">{{ row.liability_account }}</div>
+									<div v-if="row.payment_account" class="text-[12px] text-ch-ink-3">Paid from {{ row.payment_account }}</div>
+								</td>
+								<td class="px-3 py-2"><StatusBadge pill :tone="row.disabled ? 'gray' : 'green'" :status="row.disabled ? 'Disabled' : 'Active'" /></td>
+								<td class="px-3 py-2">
 									<div class="flex justify-end gap-1">
-										<Button v-if="rights.write" size="sm" icon="lucide-pencil" aria-label="Edit" tooltip="Edit" @click="edit(row)" />
+										<Button v-if="rights.write" size="sm" icon-left="lucide-pencil" label="Edit" @click="edit(row)" />
 										<Button v-if="rights.delete" size="sm" theme="red" icon="lucide-trash-2" aria-label="Delete" tooltip="Delete" @click="confirmRemove(row)" />
 									</div>
 								</td>
 							</tr>
 							<tr v-if="!rows.length">
-								<td colspan="5" class="px-3 py-6 text-center text-ch-ink-3">{{ loading ? "Loading…" : "No obligations set up yet" }}</td>
+								<td :colspan="company ? 5 : 6" class="px-3 py-8 text-center text-ch-ink-3">
+									{{ loading ? "Loading…" : "No obligations set up yet. Add one for each statutory payment, such as tax or pension." }}
+								</td>
 							</tr>
 						</tbody>
 					</table>
 				</div>
+				<p class="text-[12.5px] text-ch-ink-3">Credits to the liability account are what payroll accrued. Debits are the statutory payments.</p>
 			</template>
 
 			<div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -80,8 +102,12 @@ import { Button, Checkbox, Dialog, FormControl, dialog, toast } from "frappe-ui"
 import LinkField from "@/components/fields/LinkField.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { useRecords } from "@/data/records"
+import type { Tone } from "@/utils/status"
 
 const FREQUENCIES = ["Monthly", "Quarterly", "Bi-Annually", "Yearly"]
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const QUARTER_MONTHS = [1, 4, 7, 10]
+const RULE_TONES: Record<string, Tone> = { Monthly: "green", Quarterly: "blue", "Bi-Annually": "blue", Yearly: "amber" }
 
 /** Set up the statutory obligations of the company without leaving the dashboard. What a user may do
  * here follows their rights on Statutory Obligation. */
@@ -100,6 +126,31 @@ watch(open, (value) => {
 	editing.value = null
 	reload()
 })
+
+const heading = computed(() => (!editing.value ? "Statutory obligations" : editing.value.name ? `Edit ${editing.value.obligation_name}` : "Add obligation"))
+
+/** "Monthly · day 10", "Bi-Annually · Mar & Dec · day 31" or "Annually · Mar · day 31". */
+function deadlineRule(row: Record<string, any>) {
+	const day = `day ${row.due_day}`
+	if (row.frequency === "Monthly") return `Monthly · ${day}`
+	const set = String(row.due_months || "")
+		.split(",")
+		.map((month) => Number(month.trim()))
+		.filter((month) => month >= 1 && month <= 12)
+	// A quarterly obligation without months of its own falls due in the usual quarter months
+	const months = (set.length ? set : row.frequency === "Quarterly" ? QUARTER_MONTHS : []).map((month) => MONTHS[month - 1])
+	const frequency = row.frequency === "Yearly" ? "Annually" : row.frequency
+	return [frequency, months.join(months.length === 2 ? " & " : ", "), day].filter(Boolean).join(" · ")
+}
+
+function ruleClass(row: Record<string, any>) {
+	const tone = RULE_TONES[row.frequency] || "gray"
+	return `bg-ch-${tone}-bg text-ch-${tone}-ink`
+}
+
+function openDesk() {
+	window.open("/desk/statutory-obligation", "_blank")
+}
 
 const liabilityFilters = computed(() => ({ company: editing.value?.company, is_group: 0, root_type: "Liability", account_type: ["not in", ["Payable", "Receivable"]] }))
 const paymentFilters = computed(() => ({ company: editing.value?.company, is_group: 0, account_type: ["in", ["Bank", "Cash"]] }))

@@ -348,7 +348,7 @@ async function report(action: string, run: () => Promise<BulkResult>) {
 async function exportRows() {
 	exporting.value = true
 	try {
-		await exportSlips(props.scope, filtered.value.map((s) => s.employee))
+		await exportSlips(props.scope, filtered.value.map((s) => s.name))
 	} catch {
 		// downloadFile already showed the server's message
 	} finally {

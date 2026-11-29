@@ -9,7 +9,7 @@ A statutory obligation is an amount that the company must pay to an authority, f
 
 ## Set up an obligation
 
-Select **Configure obligations** on the Compliance tab. A dialog lists the obligations of the company. Select **Add obligation** to create one, or the pencil icon to change one. You can also disable or delete an obligation. If you do not have permission to change obligations, the list is read-only.
+Select **Configure obligations** on the Compliance tab. A dialog lists the obligations of the company. For each obligation, the list shows the deadline rule, for example **Monthly · day 10**, and the linked accounts. Select **Add obligation** to create one, or **Edit** to change one. You can also disable or delete an obligation. Select **Desk** to open the list of obligations in Desk. If you do not have permission to change obligations, the list is read-only.
 
 Create one record for each obligation:
 

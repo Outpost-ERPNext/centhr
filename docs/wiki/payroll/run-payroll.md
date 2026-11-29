@@ -123,7 +123,21 @@ Select **Bank details** to show the mode of payment, the bank and the account nu
 
 If draft slips have a net pay below zero, **Delete *n* negative drafts** shows. It deletes these drafts. See [Payroll Dashboard](payroll-dashboard#delete-negative-draft-slips).
 
-Select **Export (Excel)** to download the slips that the table shows.
+Select **Export (Excel)** to download the slips that the table shows, in the same order. The sheet has one row for each salary slip:
+
+| Column | Value |
+|---|---|
+| **Emp ID** | The employee ID |
+| **Employee Name** | The name of the employee |
+| **Department** | The department on the salary slip |
+| **Work Days** | The working days of the cycle |
+| **Pay Days** | The days that the slip pays |
+| **Gross Pay** | The pay before deductions |
+| **Total Deductions** | The sum of the deductions |
+| **Net Pay** | Gross pay less total deductions |
+| **Remarks** | Empty, for your own notes |
+
+The **Emp ID** and **Net Pay** columns are highlighted. You can upload the same sheet in **Reconcile with Excel**, because its column headers are recognised.
 
 ## Submit the salary slips
 

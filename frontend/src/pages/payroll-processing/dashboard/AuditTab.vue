@@ -1,23 +1,12 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 pt-3">
-		<div class="flex flex-wrap items-center gap-2 text-[13px] text-ch-ink-3">
-			<span>Audit for <b class="text-ch-ink">{{ cycleLabel(scope.from, scope.to) }}</b> · {{ scope.company || "All companies" }}</span>
-			<Button
-				v-if="data?.auto_attendance"
-				class="ml-auto"
-				icon-left="lucide-calendar-check"
-				label="Mark auto attendance"
-				tooltip="Mark Present on the unmarked working days of employees whose salary structure asks for it"
-				:loading="busy === 'attendance'"
-				@click="confirmAutoAttendance"
-			/>
-			<Button :class="data?.auto_attendance ? '' : 'ml-auto'" icon-left="lucide-rotate-ccw" label="Re-run audit" :loading="loading" @click="reload" />
-		</div>
-		<div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+		<!-- Ten checks: compact cards, five to a row, so the employees start high on the page -->
+		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
 			<StatCard
 				v-for="card in data?.cards || []"
 				:key="card.key"
 				clickable
+				compact
 				:active="check === card.key"
 				:label="card.label"
 				:value="cardValue(card)"
@@ -48,6 +37,15 @@
 					:loading="busy === 'negative'"
 					@click="confirmDeleteNegative"
 				/>
+				<Button
+					v-if="data?.auto_attendance"
+					icon-left="lucide-calendar-check"
+					label="Mark auto attendance"
+					tooltip="Mark Present on the unmarked working days of employees whose salary structure asks for it"
+					:loading="busy === 'attendance'"
+					@click="confirmAutoAttendance"
+				/>
+				<Button icon-left="lucide-rotate-ccw" label="Re-run audit" :tooltip="`Audit ${cycleLabel(scope.from, scope.to)} of ${scope.company || 'all companies'} again`" :loading="loading" @click="reload" />
 			</div>
 		</div>
 	</div>
