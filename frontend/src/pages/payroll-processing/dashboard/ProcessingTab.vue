@@ -1,10 +1,10 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 pt-3">
 		<div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
-			<StatCard label="Total headcount" :value="formatNumber(totals.headcount)" :change="change(totals.headcount, previous.headcount)" :loading="loading" />
-			<StatCard label="Total gross pay" :value="money(totals.gross_pay)" :change="change(totals.gross_pay, previous.gross_pay)" tone="blue" :loading="loading" />
-			<StatCard label="Total deductions" :value="money(totals.total_deduction)" :change="change(totals.total_deduction, previous.total_deduction)" tone="amber" :loading="loading" />
-			<StatCard label="Total net pay" :value="money(totals.net_pay)" :change="change(totals.net_pay, previous.net_pay)" tone="green" :loading="loading" />
+			<StatCard icon="lucide-users" label="Total headcount" :value="formatNumber(totals.headcount)" :change="change(totals.headcount, previous.headcount)" :loading="loading" />
+			<StatCard icon="lucide-banknote" label="Total gross pay" :value="money(totals.gross_pay)" :change="change(totals.gross_pay, previous.gross_pay)" tone="blue" :loading="loading" />
+			<StatCard icon="lucide-circle-minus" label="Total deductions" :value="money(totals.total_deduction)" :change="change(totals.total_deduction, previous.total_deduction)" tone="amber" :loading="loading" />
+			<StatCard icon="lucide-wallet" label="Total net pay" :value="money(totals.net_pay)" :change="change(totals.net_pay, previous.net_pay)" tone="green" :loading="loading" />
 		</div>
 
 		<CollapsibleSection title="Payroll entries" storage-key="dashboard-runs" :summary="runsSummary">

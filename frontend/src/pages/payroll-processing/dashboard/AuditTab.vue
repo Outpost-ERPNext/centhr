@@ -21,7 +21,8 @@
 				:active="check === card.key"
 				:label="card.label"
 				:value="cardValue(card)"
-				:tone="card.info ? 'blue' : card.key === 'hold' ? (card.count ? 'red' : undefined) : card.count ? 'amber' : 'green'"
+				:tone="cardTone(card)"
+				:icon="cardIcon(card)"
 				:loading="loading"
 				@click="check = check === card.key ? 'status' : card.key"
 			/>
@@ -131,6 +132,7 @@ import StatCard from "@/components/StatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { cycleLabel } from "@/data/payroll"
 import {
+	DASHBOARD,
 	OPEN_EMPLOYEE,
 	deleteNegativeSlips,
 	getAudit,
@@ -151,6 +153,10 @@ import HoldDialog from "./HoldDialog.vue"
 const props = defineProps<{ scope: Scope }>()
 const openEmployee = inject(OPEN_EMPLOYEE)!
 const { data, loading, error, reload } = useTabData(props.scope, getAudit)
+
+// The tab's badge counts the checks that found something; the employee count and holds are not checks
+const dashboard = inject(DASHBOARD, null)
+watch(data, (audit) => dashboard?.setAuditIssues(audit ? audit.cards.filter((c) => !c.info && c.key !== "hold" && c.count).length : null))
 
 const ISSUE_LABELS: Record<string, string> = {
 	structure_missing: "No structure",
@@ -208,6 +214,30 @@ const selectedRows = computed(() => (data.value?.rows || []).filter((r) => selec
 const selectedHolds = computed(() => selectedRows.value.filter((r) => r.hold).map((r) => r.hold!))
 const canAssign = computed(() => can("Bulk Salary Structure Assignment").write && selectedRows.value.some((r) => STRUCTURE_CHECKS.some((key) => key in r.issues)))
 const negativeDrafts = computed(() => (data.value?.rows || []).filter((r) => r.slip_status === "Draft" && (r.net_pay || 0) < 0).length)
+
+// What each check is about; a passed check shows a tick in its place
+const CHECK_ICONS: Record<string, string> = {
+	structure_missing: "lucide-file-x",
+	structure_inactive: "lucide-file-question",
+	joiners: "lucide-user-plus",
+	leave: "lucide-calendar-clock",
+	attendance: "lucide-calendar-off",
+	negative: "lucide-circle-alert",
+	dimensions: "lucide-network",
+	bank: "lucide-landmark",
+}
+
+function cardTone(card: AuditCard): Tone | undefined {
+	if (card.info) return "blue"
+	if (card.key === "hold") return card.count ? "red" : undefined
+	return card.count ? "amber" : "green"
+}
+
+function cardIcon(card: AuditCard) {
+	if (card.info) return "lucide-users"
+	if (card.key === "hold") return "lucide-ban"
+	return card.count ? CHECK_ICONS[card.key] || "lucide-triangle-alert" : "lucide-circle-check"
+}
 
 function cardValue(card: AuditCard) {
 	if (card.info) return `${card.count} Active`

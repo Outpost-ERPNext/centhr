@@ -4,7 +4,7 @@
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ch-ink-3">
 				<span class="tabular-nums">{{ advance.name }}</span>
 				<StatusBadge pill doctype="Employee Advance" :status="advance.status" />
-				<StatusBadge pill :tone="DUE_TONES[advance.due_status]" :status="advance.due_status" />
+				<StatusBadge pill :tone="ADVANCE_DUE_TONES[advance.due_status]" :status="advance.due_status" />
 				<span>{{ [advance.employee, advance.department].filter(Boolean).join(" · ") }}</span>
 				<span class="ml-auto">{{ advance.company }}</span>
 			</div>
@@ -82,12 +82,9 @@
 import { computed, ref, watch } from "vue"
 import { Button, Dialog, LoadingIndicator } from "frappe-ui"
 import StatusBadge from "@/components/StatusBadge.vue"
-import { getAdvanceDetails, type AdvanceDetails, type Scope } from "@/data/payrollDashboard"
+import { ADVANCE_DUE_TONES, getAdvanceDetails, type AdvanceDetails, type Scope } from "@/data/payrollDashboard"
 import { formatCurrency, formatDateShort, today } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
-import type { Tone } from "@/utils/status"
-
-const DUE_TONES: Record<AdvanceDetails["due_status"], Tone> = { Overdue: "red", "Due this cycle": "amber", Upcoming: "blue", "No due date": "gray" }
 
 /** An employee advance at a glance, without leaving the dashboard: what was paid, what is settled
  * and what is still to recover. */

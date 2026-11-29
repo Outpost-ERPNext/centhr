@@ -4,7 +4,7 @@
 			<div class="grid grid-cols-3 gap-2">
 				<StatCard label="From salary slips" :value="money(breakdown.total)" />
 				<StatCard label="Booked without a slip" :value="money(breakdown.difference)" :tone="breakdown.difference ? 'amber' : undefined" />
-				<StatCard label="Payable in the cycle" :value="money(breakdown.payable)" />
+				<StatCard label="Payable in the period" :value="money(breakdown.payable)" />
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
 				<p class="mr-auto text-ch-ink-3">

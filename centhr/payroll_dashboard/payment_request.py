@@ -19,6 +19,7 @@ FIELDS = [
 	"amount",
 	"currency",
 	"payment_account",
+	"reference",
 	"journal_entry",
 	"requested_by",
 	"approved_by",
@@ -50,7 +51,14 @@ def request_for_run(entry, payment_account: str | None = None) -> str:
 	)
 
 
-def request_for_obligation(obligation, amount: float, payment_account: str) -> str:
+def request_for_obligation(
+	obligation, amount: float, payment_account: str, reference: str | None = None, period=None
+) -> str:
+	purpose = _("Remittance of {0}").format(obligation.obligation_name)
+	if period:
+		purpose = _("{0}, accrued {1} to {2}").format(
+			purpose, frappe.format(period.from_date, "Date"), frappe.format(period.to_date, "Date")
+		)
 	return (
 		frappe.get_doc(
 			{
@@ -60,7 +68,8 @@ def request_for_obligation(obligation, amount: float, payment_account: str) -> s
 				"statutory_obligation": obligation.name,
 				"amount": flt(amount),
 				"payment_account": payment_account,
-				"purpose": _("Remittance of {0}").format(obligation.obligation_name),
+				"reference": reference or None,
+				"purpose": purpose,
 			}
 		)
 		.insert()

@@ -28,6 +28,16 @@ The pay cycle follows the payroll settings of the company. For example, a cycle 
 
 Select **Refresh** to load the data again.
 
+Some tabs show a count next to their name:
+
+| Tab | The count shows |
+|---|---|
+| **Pre-Check Audit** | The number of checks that found a problem, or **Clear** when every check passed |
+| **Employees** | The active employees in the cycle |
+| **Payroll Processing** | The salary slips of the cycle |
+| **Advances & Deductions** | The advances that are not yet recovered |
+| **Compliance** | The obligations that are past their deadline. When none is, the obligations that are due within 7 days |
+
 ## Pre-Check Audit
 
 Run the audit before every payroll run. Each card counts the employees who fail one check. Select a card to see those employees.
@@ -83,21 +93,72 @@ To withhold the salary of an employee, select **Set hold** on the row. Select ho
 
 ## Advances & Deductions
 
-This tab lists paid advances that the employee has not settled by a claim or a return.
+This tab has two lists: the advances that are not yet recovered, and the deductions that payroll takes in this cycle. Use the search box of a list to find an employee, an advance or a salary component.
+
+The cards at the top show the number of pending advances, the amount not yet recovered, the advances that are due and not yet scheduled, and the total of the deductions of the cycle.
+
+### Auto-recovery
+
+The **Advance recovery in payroll** line shows if auto-recovery is active for the company. When it is active, CentHR deducts overdue advances from the salary when you generate payroll. Select **Configure in Payroll settings** to change it. You must select a company first.
+
+### Pending employee advances
+
+This list shows paid advances that the employee has not settled by a claim or a return.
+
+| Column | Meaning |
+|---|---|
+| **Due date** | The date by which the employee must settle the advance |
+| **Status** | See the table below |
+| **Disbursed** | The amount that was paid to the employee |
+| **Recovered** | The amount settled so far by expense claims, returns and salary deductions |
+| **Pending** | The amount that is still to recover |
+
+| Status | Meaning |
+|---|---|
+| **Overdue** | The due date is before this cycle |
+| **Due this cycle** | The due date is in this cycle |
+| **Upcoming** | The due date is after this cycle |
+| **No due date** | The advance has no due date. Payroll treats it as due from its posting date |
+| **Recovery scheduled** | A salary deduction for the advance exists already |
 
 To recover an advance from salary:
 
 1. Select **Recover** on the row of the advance.
-2. Select the deduction component and enter the amount.
-3. Select **Recover in payroll**.
+2. Select the deduction component.
+3. Select **Recover**.
 
 CentHR submits an additional salary deduction. The salary slip of the cycle reduces the net pay by that amount, and HRMS records it as a return on the advance.
 
-Select an advance to see its quick view. It shows:
+To recover every advance that is due, select **Recover all due**. You must select a company first. CentHR skips an advance when an expense claim against it is still in approval.
+
+Select **View**, or the row, to see the quick view of an advance. It shows:
 
 - If the advance is overdue, due in this cycle or upcoming.
 - Why payroll recovers it, or does not recover it, in this cycle.
 - The expense claims and salary deductions that settled it, with the salary slip of each deduction.
+
+### Deductions this cycle
+
+This list shows the additional salary deductions that payroll takes in this cycle.
+
+| Type | Meaning |
+|---|---|
+| **Advance recovery** | A deduction that recovers an employee advance |
+| **One-time** | A deduction with a payroll date in this cycle |
+| **Recurring** | A deduction that repeats in every cycle of its period. The **Payroll date** column shows the period |
+
+The **Salary slip** column shows the salary slip of this cycle that carries the deduction. It shows **Not on a slip yet** until you generate payroll.
+
+To add a deduction:
+
+1. Select **Add deduction**.
+2. Select the employee and the deduction component, and enter the amount.
+3. For a single deduction, select the payroll date. For a deduction in every cycle, select **Deduct in every cycle of a period** and the first and the last date.
+4. Select **Add deduction**.
+
+The employee must have a salary structure. You need permission to create Additional Salary records.
+
+Select a row to see the deduction. A deduction that recovers an advance opens that advance.
 
 On the **Payroll Processing** tab, the **IOU deduction** column shows what each salary slip deducts to recover advances.
 

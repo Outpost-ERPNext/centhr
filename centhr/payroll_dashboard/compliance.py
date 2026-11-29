@@ -45,12 +45,15 @@ def summarize(obligation, scope: Scope) -> dict:
 	requests = payment_request.get_requests("Statutory", [obligation.name])
 	return {
 		**obligation,
+		"currency": frappe.get_cached_value("Company", obligation.company, "default_currency"),
 		"payable": payable,
 		"remitted": remitted,
 		"balance": balance,
 		"accruals": vouchers(entries, "credit"),
 		"payments": vouchers(entries, "debit"),
 		"deadline": deadline,
+		# Negative once the deadline has passed
+		"days_left": (deadline - getdate(today())).days,
 		"status": deadline_status(balance, deadline),
 		"requests": requests,
 		# One request at a time: a pending or approved one has to be paid or rejected first
@@ -100,8 +103,15 @@ def deadline_status(balance: float, deadline: date) -> str:
 	return "Due Soon" if days_left <= DUE_SOON_DAYS else "On Track"
 
 
-def request_payment(obligation: str, amount: float, payment_account: str | None = None) -> str:
-	"""Ask Accounts to remit the obligation: a Payment Request Form that waits for approval."""
+def request_payment(
+	obligation: str,
+	amount: float,
+	payment_account: str | None = None,
+	reference: str | None = None,
+	period: Scope | None = None,
+) -> str:
+	"""Ask Accounts to remit the obligation: a Payment Request Form that waits for approval.
+	`reference` is the challan or remittance number, `period` the dates the amount was accrued in."""
 	doc = frappe.get_doc("Statutory Obligation", obligation)
 	doc.check_permission("read")
 	account = payment_account or doc.payment_account
@@ -109,7 +119,7 @@ def request_payment(obligation: str, amount: float, payment_account: str | None 
 		frappe.throw(_("Choose the bank or cash account to pay {0} from.").format(doc.obligation_name))
 	if flt(amount) <= 0:
 		frappe.throw(_("Nothing is outstanding for {0}.").format(doc.obligation_name))
-	return payment_request.request_for_obligation(doc, amount, account)
+	return payment_request.request_for_obligation(doc, amount, account, (reference or "").strip(), period)
 
 
 def make_payment_entry(request) -> str:
@@ -121,6 +131,9 @@ def make_payment_entry(request) -> str:
 			"voucher_type": "Bank Entry",
 			"company": obligation.company,
 			"posting_date": today(),
+			# ERPNext asks for both when the bank entry is submitted
+			"cheque_no": request.reference or None,
+			"cheque_date": today() if request.reference else None,
 			"user_remark": _("{0}, payment request {1}").format(request.purpose, request.name),
 			"accounts": [
 				{"account": obligation.liability_account, "debit_in_account_currency": flt(request.amount)},
@@ -130,6 +143,12 @@ def make_payment_entry(request) -> str:
 	)
 	entry.insert()
 	return entry.name
+
+
+def get_urgency(scope: Scope) -> dict:
+	"""How many obligations are past their deadline, or within a week of it, with an amount outstanding."""
+	statuses = [o["status"] for o in get_compliance(scope)["obligations"]]
+	return {"overdue": statuses.count("Overdue"), "due_soon": statuses.count("Due Soon")}
 
 
 class ObligationBreakdown:

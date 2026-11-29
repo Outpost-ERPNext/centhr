@@ -166,16 +166,25 @@ class TestPayrollRun(PayrollTestCase):
 		self.assertEqual(breakdown["total"], 3 * BASE)
 		self.assertEqual(breakdown["total"] + breakdown["difference"], breakdown["payable"])
 
-		request = compliance.request_payment(obligation.name, 500, self.bank)
+		request = compliance.request_payment(obligation.name, 500, self.bank, " CHALLAN-9 ", self.scope)
 		with self.assertRaises(frappe.ValidationError):
 			compliance.request_payment(obligation.name, 100, self.bank)
-		self.assertEqual(compliance.get_compliance(self.scope)["obligations"][-1]["open_request"], request)
+		summary = compliance.get_compliance(self.scope)["obligations"][-1]
+		self.assertEqual(summary["open_request"], request)
+		self.assertEqual(summary["requests"][0]["reference"], "CHALLAN-9")
+		# The deadline is years away, so nothing is urgent yet
+		self.assertGreater(summary["days_left"], 7)
+		self.assertEqual(summary["currency"], frappe.get_cached_value("Company", self.company, "default_currency"))
+		self.assertIn("accrued", frappe.db.get_value("Payment Request Form", request, "purpose"))
 		with self.assertRaisesRegex(frappe.ValidationError, "why"):
 			payment_request.decide(request, approve=False)
 		payment_request.decide(request, approve=True)
-		# Approval makes the draft bank entry that Accounts submits
+		# Approval makes the draft bank entry that Accounts submits; the challan number is its reference
 		entry = frappe.db.get_value("Payment Request Form", request, "journal_entry")
-		self.assertEqual(frappe.db.get_value("Journal Entry", entry, ["docstatus", "total_debit"]), (0, 500))
+		self.assertEqual(
+			frappe.db.get_value("Journal Entry", entry, ["docstatus", "total_debit", "cheque_no"]),
+			(0, 500, "CHALLAN-9"),
+		)
 
 	def test_failed_run_is_retried_and_cancelled_with_its_slips_and_accrual(self):
 		april = ("2031-04-01", "2031-04-30")
@@ -550,6 +559,60 @@ class TestPayrollHelpers(PayrollTestCase):
 		self.assertEqual(advances.due_status(frappe._dict(due_date="2031-05-01"), self.scope), "Upcoming")
 		self.assertEqual(advances.due_status(frappe._dict(), self.scope), "No due date")
 		self.assertIn("not ticked", advances.recovery_note(advance, [], self.scope))
+
+	def test_pending_advance_says_what_is_recovered_and_when_it_is_due(self):
+		row = frappe._dict(
+			name="_Test CentHR ADV",
+			paid_amount=100,
+			claimed_amount=20,
+			return_amount=30,
+			due_date="2031-02-10",
+			posting_date="2031-01-05",
+		)
+		get_list = frappe.get_list
+
+		def advances_only(doctype, *args, **kwargs):
+			return [row] if doctype == "Employee Advance" else get_list(doctype, *args, **kwargs)
+
+		with patch.object(frappe, "get_list", side_effect=advances_only):
+			(advance,) = advances.get_pending_advances(self.scope)
+
+		self.assertEqual((advance.pending_amount, advance.recovered_amount), (50, 50))
+		self.assertEqual((advance.due_status, advance.overdue, advance.recovery_scheduled), ("Overdue", True, False))
+
+	def test_deductions_of_the_cycle_are_one_time_and_recurring(self):
+		component = frappe.get_doc(
+			{
+				"doctype": "Salary Component",
+				"salary_component": "_Test CentHR Deduction",
+				"salary_component_abbr": "_TCD",
+				"type": "Deduction",
+			}
+		).insert()
+		ann, ben, cal = (employee.name for employee in self.staff)
+
+		once = advances.add_deduction(ann, component.name, 50, payroll_date="2031-03-10")
+		recurring = advances.add_deduction(ben, component.name, 20, from_date="2031-01-01", to_date="2031-12-31")
+		advances.add_deduction(cal, component.name, 30, payroll_date="2031-04-10")
+
+		rows = {d.name: d for d in advances.get_cycle_deductions(self.scope) if d.salary_component == component.name}
+		# The deduction dated in April belongs to the next cycle
+		self.assertEqual({name: row.kind for name, row in rows.items()}, {once: "One-time", recurring: "Recurring"})
+		self.assertEqual((rows[once].amount, rows[recurring].amount, rows[once].salary_slip), (50, 20, None))
+
+		with self.assertRaisesRegex(frappe.ValidationError, "not a deduction"):
+			advances.add_deduction(ann, COMPONENT, 10, payroll_date="2031-03-10")
+		with self.assertRaisesRegex(frappe.ValidationError, "starts"):
+			advances.add_deduction(ann, component.name, 10, from_date="2031-03-01")
+		with self.assertRaisesRegex(frappe.ValidationError, "above zero"):
+			advances.add_deduction(ann, component.name, 0, payroll_date="2031-03-10")
+
+	def test_urgent_obligations_are_counted_for_the_tab_badge(self):
+		obligations = [{"status": status} for status in ("Overdue", "Due Soon", "Overdue", "Settled", "On Track")]
+		with patch.object(compliance, "get_compliance", return_value={"obligations": obligations}):
+			self.assertEqual(compliance.get_urgency(self.scope), {"overdue": 2, "due_soon": 1})
+		self.assertEqual(compliance.deadline_status(100, frappe.utils.getdate("2020-01-10")), "Overdue")
+		self.assertEqual(compliance.deadline_status(0, frappe.utils.getdate("2020-01-10")), "Settled")
 
 	def test_custom_reports_show_up_for_those_who_may_open_them(self):
 		def make_report(name: str, doctype: str):

@@ -1,5 +1,6 @@
 import { ref, watch, type InjectionKey, type Ref } from "vue"
 import { api, downloadFile } from "@/data/api"
+import { formatDateShort } from "@/utils/format"
 import type { PayrollRun } from "@/data/payrollRun"
 import type { SalaryRow } from "@/data/salaryOverview"
 import type { Tone } from "@/utils/status"
@@ -16,17 +17,34 @@ export interface Scope {
 /** Opens an employee's quick view; the dashboard provides it to its tabs. */
 export const OPEN_EMPLOYEE: InjectionKey<(employee: string) => void> = Symbol("openEmployee")
 
+/** What a tab may ask of the dashboard around it. */
+export interface DashboardActions {
+	/** The audit says how many of its checks fail, for the badge on its tab. */
+	setAuditIssues: (count: number | null) => void
+	/** Count the advances and obligations again, after a tab changed them. */
+	reloadCounts: () => void
+	openSettings: () => void
+}
+export const DASHBOARD: InjectionKey<DashboardActions> = Symbol("payrollDashboard")
+
 export const TABS = [
-	{ key: "audit", label: "Pre-Check Audit" },
-	{ key: "employees", label: "Employees" },
-	{ key: "attendance", label: "Attendance" },
-	{ key: "processing", label: "Payroll Processing" },
-	{ key: "analytics", label: "Analytics" },
-	{ key: "advances", label: "Advances & Deductions" },
-	{ key: "reports", label: "Reports" },
-	{ key: "compliance", label: "Compliance" },
+	{ key: "audit", label: "Pre-Check Audit", icon: "lucide-shield-check" },
+	{ key: "employees", label: "Employees", icon: "lucide-users" },
+	{ key: "attendance", label: "Attendance", icon: "lucide-calendar-check" },
+	{ key: "processing", label: "Payroll Processing", icon: "lucide-banknote" },
+	{ key: "analytics", label: "Analytics", icon: "lucide-chart-column" },
+	{ key: "advances", label: "Advances & Deductions", icon: "lucide-hand-coins" },
+	{ key: "reports", label: "Reports", icon: "lucide-file-text" },
+	{ key: "compliance", label: "Compliance", icon: "lucide-landmark" },
 ] as const
 export type TabKey = (typeof TABS)[number]["key"]
+
+/** Counted for the tab badges: advances still to recover, and obligations past or near their deadline. */
+export interface TabCounts {
+	advances: number
+	overdue: number
+	due_soon: number
+}
 
 export interface AuditCard {
 	key: string
@@ -94,6 +112,8 @@ export interface Obligation {
 	name: string
 	obligation_name: string
 	company: string
+	/** The company's currency; every amount of the obligation is in it. */
+	currency: string
 	frequency: string
 	liability_account: string
 	payment_account: string | null
@@ -103,7 +123,9 @@ export interface Obligation {
 	accruals: Voucher[]
 	payments: Voucher[]
 	deadline: string
-	status: string
+	/** Days until the deadline; negative once it has passed. */
+	days_left: number
+	status: "Settled" | "On Track" | "Due Soon" | "Overdue"
 	requests: PaymentRequest[]
 	/** A request that still waits to be approved or paid; a new one cannot be made meanwhile. */
 	open_request: string | null
@@ -121,6 +143,8 @@ export interface PaymentRequest {
 	amount: number
 	currency: string | null
 	payment_account: string | null
+	/** The challan or remittance number. */
+	reference?: string | null
 	journal_entry: string | null
 	requested_by_name: string | null
 	approved_by_name: string | null
@@ -189,8 +213,54 @@ export const getProcessing = (scope: Scope) =>
 export const updateSlips = (action: "submit" | "recalculate" | "delete", names: string[]) =>
 	api<BulkResult>(`${METHOD}.update_salary_slips`, { action, names })
 export const getAnalytics = (view: string, scope: Scope) => api<Record<string, any>>(`${METHOD}.get_analytics`, { view, ...args(scope) })
+/** A paid advance that is not settled yet, as the Advances tab lists it. */
+export interface PendingAdvance {
+	name: string
+	employee: string
+	employee_name: string
+	department: string | null
+	posting_date: string
+	due_date: string | null
+	purpose: string | null
+	currency: string
+	advance_amount: number
+	paid_amount: number
+	/** Settled so far by expense claims, returns and salary deductions. */
+	recovered_amount: number
+	pending_amount: number
+	repay_unclaimed_amount_from_salary: 0 | 1
+	/** Due on or before the end of the cycle. */
+	overdue: boolean
+	due_status: AdvanceDetails["due_status"]
+	recovery_scheduled: boolean
+}
+/** An Additional Salary deduction that payroll takes in the cycle. */
+export interface CycleDeduction {
+	name: string
+	employee: string
+	employee_name: string
+	salary_component: string
+	amount: number
+	currency: string
+	kind: "Advance recovery" | "Recurring" | "One-time"
+	ref_doctype: string | null
+	ref_docname: string | null
+	payroll_date: string | null
+	is_recurring: 0 | 1
+	from_date: string | null
+	to_date: string | null
+	/** The cycle's salary slip that carries it, once there is one. */
+	salary_slip: string | null
+}
+/** The payroll date of a one-time deduction, or the period of a recurring one. */
+export const deductionDates = (deduction: Pick<CycleDeduction, "is_recurring" | "from_date" | "to_date" | "payroll_date">) =>
+	deduction.is_recurring ? `${formatDateShort(deduction.from_date)} → ${formatDateShort(deduction.to_date)}` : formatDateShort(deduction.payroll_date)
 export const getAdvances = (scope: Scope) =>
-	api<{ advances: Record<string, any>[]; deductions: Record<string, any>[]; auto_recovery: boolean }>(`${METHOD}.get_advances`, args(scope))
+	api<{ advances: PendingAdvance[]; deductions: CycleDeduction[]; auto_recovery: boolean }>(`${METHOD}.get_advances`, args(scope))
+/** Deduct once on `payroll_date`, or in every cycle from `from_date` to `to_date`. */
+export const addDeduction = (deduction: { employee: string; salary_component: string; amount: number; payroll_date?: string; from_date?: string; to_date?: string }) =>
+	api<string>(`${METHOD}.add_deduction`, deduction)
+export const getTabCounts = (scope: Scope) => api<TabCounts>(`${METHOD}.get_tab_counts`, args(scope), { silent: true })
 export const recoverOverdueAdvances = (scope: Scope) =>
 	api<number>(`${METHOD}.recover_overdue_advances`, { company: scope.company, to_date: scope.to })
 export const recoverAdvance = (advance: string, salaryComponent: string, payrollDate: string) =>
@@ -198,8 +268,16 @@ export const recoverAdvance = (advance: string, salaryComponent: string, payroll
 export const getReports = () => api<Record<string, any>[]>(`${METHOD}.get_reports`)
 export const getCompliance = (scope: Scope) =>
 	api<{ obligations: Obligation[]; no_access?: boolean }>(`${METHOD}.get_compliance`, args(scope))
-export const requestObligationPayment = (obligation: string, amount: number, paymentAccount?: string | null) =>
-	api<string>(`${METHOD}.request_obligation_payment`, { obligation, amount, payment_account: paymentAccount || undefined })
+/** `period` is the dates the amount accrued in; `reference` the challan or remittance number. */
+export const requestObligationPayment = (obligation: string, amount: number, paymentAccount: string | null, reference: string, period: Scope) =>
+	api<string>(`${METHOD}.request_obligation_payment`, {
+		obligation,
+		amount,
+		payment_account: paymentAccount || undefined,
+		reference: reference || undefined,
+		from_date: period.from,
+		to_date: period.to,
+	})
 
 // Settings of the chosen company
 
@@ -308,6 +386,7 @@ export interface AdvanceDetails {
 	/** Why the advance is, or is not, taken off a salary in the cycle. */
 	recovery_note: string
 }
+export const ADVANCE_DUE_TONES: Record<AdvanceDetails["due_status"], Tone> = { Overdue: "red", "Due this cycle": "amber", Upcoming: "blue", "No due date": "gray" }
 /** With a pay cycle, also where the advance's recovery stands in it. */
 export const getAdvanceDetails = (name: string, scope?: Scope) =>
 	api<AdvanceDetails>(`${METHOD}.get_advance_details`, { name, from_date: scope?.from || undefined, to_date: scope?.to || undefined })

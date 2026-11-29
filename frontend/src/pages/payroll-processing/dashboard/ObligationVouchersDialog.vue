@@ -4,7 +4,7 @@
 			<section v-for="group in groups" :key="group.title" class="rounded-4 border border-ch-line">
 				<h3 class="flex items-center justify-between border-b border-ch-line px-3 py-2 font-medium text-ch-ink">
 					{{ group.title }}
-					<span class="tabular-nums text-ch-ink-2">{{ formatCurrency(group.total) }}</span>
+					<span class="tabular-nums text-ch-ink-2">{{ formatCurrency(group.total, obligation.currency) }}</span>
 				</h3>
 				<table v-if="group.vouchers.length" class="w-full text-left">
 					<tbody>
@@ -14,7 +14,7 @@
 							</td>
 							<td class="px-3 py-1.5 text-ch-ink-2">{{ voucher.voucher_type }}</td>
 							<td class="px-3 py-1.5 text-ch-ink-2">{{ formatDateShort(voucher.date) }}</td>
-							<td class="px-3 py-1.5 text-right tabular-nums">{{ formatCurrency(voucher.amount) }}</td>
+							<td class="px-3 py-1.5 text-right tabular-nums">{{ formatCurrency(voucher.amount, obligation.currency) }}</td>
 						</tr>
 					</tbody>
 				</table>

@@ -19,24 +19,34 @@
 				<FilterLink v-model="state.company" doctype="Company" placeholder="All companies" />
 			</div>
 			<PayrollCycleNav :key="cycleKey" show-rule :company="state.company" :from="state.from" :to="state.to" @update:from="state.from = $event" @update:to="state.to = $event" />
-			<span v-if="state.from" class="rounded-full bg-ch-subtle px-3 py-1 text-[12px] text-ch-ink-3">
+			<span v-if="state.from" class="flex items-center gap-1.5 rounded-full bg-ch-subtle px-3 py-1 text-[12px] text-ch-ink-3">
+				<span class="lucide-calendar-days size-3.5" aria-hidden="true" />
 				Cycle <b class="tabular-nums text-ch-ink">{{ formatDateShort(state.from) }} → {{ formatDateShort(state.to) }}</b>
 			</span>
 		</div>
 
 		<nav class="sticky top-0 z-[2] mt-2 flex gap-1 overflow-x-auto border-b border-ch-line bg-ch-bg px-5" role="tablist" aria-label="Payroll dashboard">
 			<button
-				v-for="t in TABS"
+				v-for="t in tabs"
 				:key="t.key"
 				type="button"
 				role="tab"
 				:aria-selected="tab === t.key"
-				class="-mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-2 text-[13.5px]"
+				class="-mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-2 text-[13.5px] transition-colors"
 				:class="tab === t.key ? 'border-ch-primary font-medium text-ch-ink' : 'border-transparent text-ch-ink-3 hover:text-ch-ink'"
 				@click="tab = t.key"
 			>
+				<span class="size-4 shrink-0" :class="t.icon" aria-hidden="true" />
 				{{ t.label }}
-				<span v-if="badges[t.key]" class="rounded-full bg-ch-subtle px-1.5 text-[11.5px] tabular-nums text-ch-ink-2">{{ badges[t.key] }}</span>
+				<span
+					v-if="t.badge"
+					class="flex h-[18px] items-center gap-1 rounded-full px-1.5 text-[11.5px] font-medium tabular-nums"
+					:class="t.badge.tone ? `bg-ch-${t.badge.tone}-bg text-ch-${t.badge.tone}-ink` : 'bg-ch-subtle text-ch-ink-2'"
+					:title="t.badge.title"
+				>
+					<span v-if="t.badge.icon" class="size-3" :class="t.badge.icon" aria-hidden="true" />
+					{{ t.badge.text }}
+				</span>
 			</button>
 		</nav>
 
@@ -66,9 +76,10 @@ import AdvancesTab from "./dashboard/AdvancesTab.vue"
 import ReportsTab from "./dashboard/ReportsTab.vue"
 import ComplianceTab from "./dashboard/ComplianceTab.vue"
 import PayrollSettingsDialog from "./PayrollSettingsDialog.vue"
-import { OPEN_EMPLOYEE, TABS, type TabKey } from "@/data/payrollDashboard"
+import { DASHBOARD, OPEN_EMPLOYEE, TABS, getTabCounts, type TabCounts, type TabKey } from "@/data/payrollDashboard"
 import { useSalaryOverview } from "@/data/useSalaryOverview"
 import { formatDateShort } from "@/utils/format"
+import type { Tone } from "@/utils/status"
 
 const TAB_COMPONENTS: Record<TabKey, any> = {
 	audit: AuditTab,
@@ -95,13 +106,32 @@ const refreshKey = ref(0)
 function refresh() {
 	refreshKey.value++
 	overview.load()
+	loadCounts()
 }
+
+// What the badges of the audit, advances and compliance tabs count
+const auditIssues = ref<number | null>(null)
+const counts = ref<TabCounts | null>(null)
+let countsRequest = 0
+async function loadCounts() {
+	if (!state.from || !state.to) return
+	const id = ++countsRequest
+	// A badge is a hint: a user who may not read advances or the ledger simply gets none
+	const result = await getTabCounts({ company: state.company, from: state.from, to: state.to }).catch(() => null)
+	if (id === countsRequest) counts.value = result
+}
+watch(() => [state.company, state.from, state.to], loadCounts, { immediate: true })
 
 // The employee whose quick view is open; every tab opens it from an employee's name
 const quickView = ref<string | null>(null)
 provide(OPEN_EMPLOYEE, (employee) => (quickView.value = employee))
 
 const settingsOpen = ref(false)
+provide(DASHBOARD, {
+	setAuditIssues: (count) => (auditIssues.value = count),
+	reloadCounts: loadCounts,
+	openSettings: () => (settingsOpen.value = true),
+})
 const cycleKey = ref(0)
 /** A new cycle start day changes every cycle, so the picker starts again at the company's current one. */
 function onSettingsSaved() {
@@ -115,8 +145,35 @@ const tabProps = computed(() => ({
 	// Processing changes slips, so the employees' payroll status reloads after it
 	...(tab.value === "processing" ? { employees: rows.value, onChanged: overview.load } : {}),
 }))
-const badges = computed<Partial<Record<TabKey, number>>>(() => ({
-	employees: rows.value.filter((r) => r.status === "Active").length,
-	processing: rows.value.filter((r) => r.salary_slip).length,
-}))
+interface Badge {
+	text: string | number
+	tone?: Tone
+	icon?: string
+	title?: string
+}
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
+/** A count next to a tab's name; coloured where it asks for attention. A tab with nothing to say gets none. */
+const badges = computed<Partial<Record<TabKey, Badge | null>>>(() => {
+	const active = rows.value.filter((r) => r.status === "Active").length
+	const slips = rows.value.filter((r) => r.salary_slip).length
+	const issues = auditIssues.value
+	const { advances = 0, overdue = 0, due_soon: dueSoon = 0 } = counts.value || {}
+	return {
+		audit:
+			issues === null
+				? null
+				: issues
+					? { text: plural(issues, "issue"), tone: "amber", title: `${plural(issues, "check")} of the audit found something` }
+					: { text: "Clear", tone: "green", icon: "lucide-check", title: "Every check of the audit passed" },
+		employees: active ? { text: active, title: `${plural(active, "active employee")}` } : null,
+		processing: slips ? { text: slips, title: `${plural(slips, "salary slip")} in this cycle` } : null,
+		advances: advances ? { text: advances, tone: "amber", title: `${plural(advances, "advance")} still to recover` } : null,
+		compliance: overdue
+			? { text: overdue, tone: "red", title: `${plural(overdue, "obligation")} past the deadline` }
+			: dueSoon
+				? { text: dueSoon, tone: "amber", title: `${plural(dueSoon, "obligation")} due within a week` }
+				: null,
+	}
+})
+const tabs = computed(() => TABS.map((t) => ({ ...t, badge: badges.value[t.key] })))
 </script>

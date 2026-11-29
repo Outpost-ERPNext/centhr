@@ -130,6 +130,26 @@ def recover_advance(advance: str, salary_component: str, payroll_date: str) -> s
 	return advances.recover_advance(advance, salary_component, payroll_date)
 
 
+@frappe.whitelist(methods=["POST"])
+def add_deduction(
+	employee: str,
+	salary_component: str,
+	amount: float,
+	payroll_date: str | None = None,
+	from_date: str | None = None,
+	to_date: str | None = None,
+) -> str:
+	"""A salary deduction: once on `payroll_date`, or every cycle from `from_date` to `to_date`."""
+	return advances.add_deduction(employee, salary_component, amount, payroll_date, from_date, to_date)
+
+
+@frappe.whitelist()
+def get_tab_counts(from_date: str, to_date: str, company: str | None = None) -> dict:
+	"""What the tab badges count: advances still to recover, and obligations past or near their deadline."""
+	scope = Scope.make(from_date, to_date, company)
+	return {"advances": len(advances.get_pending_advances(scope)), **compliance.get_urgency(scope)}
+
+
 @frappe.whitelist()
 def get_reports() -> list[dict]:
 	return reports.get_reports()
@@ -141,8 +161,17 @@ def get_compliance(from_date: str, to_date: str, company: str | None = None) -> 
 
 
 @frappe.whitelist(methods=["POST"])
-def request_obligation_payment(obligation: str, amount: float, payment_account: str | None = None) -> str:
-	return compliance.request_payment(obligation, amount, payment_account)
+def request_obligation_payment(
+	obligation: str,
+	amount: float,
+	payment_account: str | None = None,
+	reference: str | None = None,
+	from_date: str | None = None,
+	to_date: str | None = None,
+) -> str:
+	"""`reference` is the challan or remittance number; the dates are the period the amount accrued in."""
+	period = Scope.make(from_date, to_date) if from_date and to_date else None
+	return compliance.request_payment(obligation, amount, payment_account, reference, period)
 
 
 @frappe.whitelist()

@@ -16,6 +16,7 @@
   "amount",
   "currency",
   "payment_account",
+  "reference",
   "status",
   "section_break_approval",
   "requested_by",
@@ -105,6 +106,12 @@
    "options": "Account"
   },
   {
+   "description": "The challan or remittance number; it becomes the reference of the bank entry.",
+   "fieldname": "reference",
+   "fieldtype": "Data",
+   "label": "Payment Reference"
+  },
+  {
    "default": "Pending Approval",
    "fieldname": "status",
    "fieldtype": "Select",
@@ -160,7 +167,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-21 10:00:00.000000",
+ "modified": "2026-11-29 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "Payment Request Form",

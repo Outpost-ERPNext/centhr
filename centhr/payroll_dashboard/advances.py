@@ -2,6 +2,7 @@
 
 import frappe
 from frappe import _
+from frappe.utils import flt
 from hrms.hr.doctype.employee_advance.employee_advance import create_return_through_additional_salary
 
 from centhr.iou.advance import outstanding
@@ -56,32 +57,66 @@ def get_pending_advances(scope: Scope) -> list:
 	rows = [row for row in rows if outstanding(row) > 0]
 	for row in rows:
 		row.pending_amount = outstanding(row)
+		# Settled by expense claims, returns and salary deductions so far
+		row.recovered_amount = flt(row.claimed_amount) + flt(row.return_amount)
 		row.overdue = is_due(row, scope.to_date)
+		row.due_status = due_status(row, scope)
 		row.recovery_scheduled = row.name in recovering
 	return rows
 
 
+DEDUCTION_FIELDS = [
+	"name",
+	"employee",
+	"employee_name",
+	"salary_component",
+	"amount",
+	"currency",
+	"ref_doctype",
+	"ref_docname",
+	"payroll_date",
+	"is_recurring",
+	"from_date",
+	"to_date",
+]
+
+
 def get_cycle_deductions(scope: Scope) -> list:
+	"""The Additional Salary deductions payroll takes in the cycle: those dated in it, and the
+	recurring ones whose period covers it."""
 	if not frappe.has_permission("Additional Salary", "read"):
 		return []
-	deductions = frappe.get_list(
-		"Additional Salary",
-		filters={
-			**scope.company_filter,
-			"docstatus": 1,
-			"type": "Deduction",
-			"payroll_date": ["between", [scope.from_date, scope.to_date]],
-		},
-		fields=["name", "employee", "employee_name", "salary_component", "amount", "currency", "ref_doctype", "ref_docname", "payroll_date"],
-		order_by="employee asc",
-		limit_page_length=0,
-	)
-	add_salary_slips(deductions)
-	return deductions
+	common = {**scope.company_filter, "docstatus": 1, "type": "Deduction"}
+	once = {**common, "is_recurring": 0, "payroll_date": ["between", [scope.from_date, scope.to_date]]}
+	recurring = {
+		**common,
+		"is_recurring": 1,
+		"disabled": 0,
+		"from_date": ["<=", scope.to_date],
+		"to_date": [">=", scope.from_date],
+	}
+	deductions = [
+		row
+		for filters in (once, recurring)
+		for row in frappe.get_list(
+			"Additional Salary", filters=filters, fields=DEDUCTION_FIELDS, limit_page_length=0
+		)
+	]
+	for deduction in deductions:
+		deduction.kind = deduction_kind(deduction)
+	add_salary_slips(deductions, scope)
+	return sorted(deductions, key=lambda d: (d.employee, d.name))
 
 
-def add_salary_slips(deductions: list) -> None:
-	"""`salary_slip` on each deduction: the slip that took it off the salary, once there is one."""
+def deduction_kind(deduction) -> str:
+	if deduction.ref_doctype == "Employee Advance":
+		return "Advance recovery"
+	return "Recurring" if deduction.is_recurring else "One-time"
+
+
+def add_salary_slips(deductions: list, scope: Scope | None = None) -> None:
+	"""`salary_slip` on each deduction: the slip that took it off the salary, once there is one.
+	A recurring deduction is on a slip in every cycle, so with a `scope` only that cycle's slip counts."""
 	lines = frappe.get_all(
 		"Salary Detail",
 		filters={
@@ -91,9 +126,66 @@ def add_salary_slips(deductions: list) -> None:
 		},
 		fields=["additional_salary", "parent"],
 	)
+	if scope and lines:
+		in_cycle = set(
+			frappe.get_all(
+				"Salary Slip",
+				filters={
+					"name": ["in", [line.parent for line in lines]],
+					"start_date": ["<=", scope.to_date],
+					"end_date": [">=", scope.from_date],
+				},
+				pluck="name",
+			)
+		)
+		lines = [line for line in lines if line.parent in in_cycle]
 	slip_of = {line.additional_salary: line.parent for line in lines}
 	for deduction in deductions:
 		deduction.salary_slip = slip_of.get(deduction.name)
+
+
+def add_deduction(
+	employee: str,
+	salary_component: str,
+	amount: float,
+	payroll_date: str | None = None,
+	from_date: str | None = None,
+	to_date: str | None = None,
+) -> str:
+	"""Deducts an amount from the employee's salary, as an Additional Salary: once in the cycle of
+	`payroll_date`, or in every cycle from `from_date` to `to_date`. HRMS's own rules and the
+	user's rights on Additional Salary decide whether it is allowed."""
+	from hrms.payroll.doctype.salary_structure_assignment.salary_structure_assignment import (
+		get_employee_currency,
+	)
+
+	if frappe.db.get_value("Salary Component", salary_component, "type") != "Deduction":
+		frappe.throw(_("{0} is not a deduction component.").format(salary_component))
+	recurring = bool(from_date or to_date)
+	if recurring and not (from_date and to_date):
+		frappe.throw(_("A recurring deduction needs the date it starts and the date it ends."))
+	if not recurring and not payroll_date:
+		frappe.throw(_("Choose the payroll date of the deduction."))
+	if flt(amount) <= 0:
+		frappe.throw(_("A deduction needs an amount above zero."))
+
+	doc = frappe.get_doc(
+		{
+			"doctype": "Additional Salary",
+			"employee": employee,
+			"company": frappe.db.get_value("Employee", employee, "company"),
+			"salary_component": salary_component,
+			"amount": flt(amount),
+			"currency": get_employee_currency(employee),
+			"is_recurring": int(recurring),
+			"payroll_date": None if recurring else payroll_date,
+			"from_date": from_date if recurring else None,
+			"to_date": to_date if recurring else None,
+		}
+	)
+	doc.insert()
+	doc.submit()
+	return doc.name
 
 
 def recover_advance(advance: str, salary_component: str, payroll_date: str) -> str:
