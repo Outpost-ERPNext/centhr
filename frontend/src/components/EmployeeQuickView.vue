@@ -1,40 +1,62 @@
 <template>
-	<Dialog :open="!!employee" :title="data?.employee_name || 'Employee'" size="2xl" @update:open="(value: boolean) => !value && $emit('close')">
-		<div v-if="data" class="flex flex-col gap-4 text-[13px]">
-			<div class="flex items-center gap-3">
-				<Avatar :image="data.image || undefined" :label="data.employee_name" size="2xl" shape="square" />
-				<div class="min-w-0 flex-1">
-					<div class="truncate text-[12.5px] tabular-nums text-ch-ink-3">{{ data.name }}</div>
-					<div class="truncate text-ch-ink-2">{{ [data.designation, data.department].filter(Boolean).join(" · ") || "No designation or department" }}</div>
-					<div class="truncate text-ch-ink-3">{{ data.company }}</div>
+	<QuickViewShell :open="!!employee" :loading="!data" @close="$emit('close')">
+		<template #header>
+			<template v-if="data">
+				<Avatar :image="data.image || undefined" :label="data.employee_name" size="xl" shape="square" />
+				<div class="min-w-0">
+					<div class="flex flex-wrap items-center gap-2">
+						<h3 class="truncate text-[16px] font-semibold leading-5">{{ data.employee_name }}</h3>
+						<span class="rounded-full bg-white/10 px-2 py-0.5 text-[11.5px] font-medium tabular-nums">{{ data.name }}</span>
+						<StatusBadge pill doctype="Employee" :status="data.status" />
+					</div>
+					<p class="mt-0.5 truncate text-[12.5px] text-white/60">
+						{{ [data.designation, data.department, data.company].filter(Boolean).join(" · ") }}
+					</p>
 				</div>
-				<StatusBadge pill doctype="Employee" :status="data.status" />
-			</div>
+				<QuickViewFigures :items="figures" />
+			</template>
+			<h3 v-else class="text-[16px] font-semibold leading-5">Employee</h3>
+		</template>
 
-			<div class="grid grid-cols-2 gap-3">
-				<StatCard label="Monthly base salary" :value="baseSalary" :tone="data.assignment ? 'green' : undefined" />
-				<StatCard :label="from ? 'Cycle payroll status' : 'Latest payroll status'" :value="payrollStatus" :tone="payrollTone" />
-			</div>
-
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-				<section v-for="group in groups" :key="group.title" class="rounded-4 border border-ch-line">
-					<h3 class="flex items-center justify-between gap-2 border-b border-ch-line px-3 py-2 font-medium text-ch-ink">
+		<template v-if="data">
+			<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+				<section v-for="group in groups" :key="group.title" class="rounded-5 border border-ch-line bg-ch-surface">
+					<h4 class="flex items-center gap-2 border-b border-ch-line px-4 py-2.5 text-[13px] font-medium text-ch-ink">
+						<span class="size-4 shrink-0 text-ch-ink-3" :class="group.icon" aria-hidden="true" />
 						{{ group.title }}
-						<StatusBadge v-if="group.badge" pill tone="red" :status="group.badge" />
-					</h3>
-					<dl class="px-3 py-1">
+						<StatusBadge v-if="group.badge" class="ml-auto" pill tone="red" :status="group.badge" />
+					</h4>
+					<dl class="px-4 py-1.5">
 						<div v-for="item in group.items" :key="item.label" class="flex justify-between gap-3 py-1">
 							<dt class="shrink-0 text-ch-ink-3">{{ item.label }}</dt>
-							<dd class="truncate text-right" :class="item.warn ? 'font-medium text-ch-amber-ink' : 'text-ch-ink'">{{ item.value || "—" }}</dd>
+							<dd class="truncate text-right" :class="item.warn ? 'font-medium text-ch-amber-ink' : 'text-ch-ink'" :title="item.value || undefined">{{ item.value || "—" }}</dd>
 						</div>
 					</dl>
 				</section>
 			</div>
-		</div>
-		<div v-else class="flex justify-center py-10"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
 
-		<template #actions>
-			<div v-if="data" class="flex flex-wrap justify-end gap-2">
+			<div class="mt-1 flex flex-wrap items-center gap-2">
+				<span class="lucide-receipt size-4 text-ch-ink-3" aria-hidden="true" />
+				<h4 class="text-[13px] font-medium text-ch-ink">{{ from ? "Salary slip of this cycle" : "Latest salary slip" }}</h4>
+				<template v-if="data.salary_slip">
+					<span class="tabular-nums text-ch-ink-3">{{ data.salary_slip.name }}</span>
+					<StatusBadge pill doctype="Salary Slip" :status="data.salary_slip.status" />
+				</template>
+			</div>
+			<SalarySlipBreakdown v-if="slip" :slip="slip" />
+			<p v-else-if="!data.salary_slip" class="rounded-5 border border-dashed border-ch-line px-4 py-5 text-center text-ch-ink-3">
+				{{ from ? "No salary slip in this cycle yet" : "No salary slip yet" }}
+			</p>
+			<dl v-else class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+				<div v-for="item in slipSummary" :key="item.label" class="rounded-4 border border-ch-line px-3 py-2">
+					<dt class="text-[10.5px] font-medium uppercase tracking-wide text-ch-ink-3">{{ item.label }}</dt>
+					<dd class="truncate font-semibold tabular-nums text-ch-ink">{{ item.value }}</dd>
+				</div>
+			</dl>
+		</template>
+
+		<template v-if="data" #footer>
+			<div class="ml-auto flex flex-wrap justify-end gap-2">
 				<Button v-if="data.salary_slip" icon-left="lucide-receipt" label="Salary slip" :route="routeFor('Salary Slip', data.salary_slip.name)!" />
 				<Button :variant="canAssign ? 'subtle' : 'solid'" icon-left="lucide-user" label="Employee master" :route="routeFor('Employee', data.name)!" />
 				<Button
@@ -46,19 +68,22 @@
 				/>
 			</div>
 		</template>
-	</Dialog>
+	</QuickViewShell>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Avatar, Button, Dialog, LoadingIndicator } from "frappe-ui"
-import StatCard from "@/components/StatCard.vue"
+import { Avatar, Button } from "frappe-ui"
+import QuickViewFigures from "@/components/QuickViewFigures.vue"
+import QuickViewShell from "@/components/QuickViewShell.vue"
+import SalarySlipBreakdown from "@/components/SalarySlipBreakdown.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { api } from "@/data/api"
+import { METHOD, type SlipDetails } from "@/data/payrollDashboard"
 import { can } from "@/data/permissions"
 import { formatCurrency, formatDateShort } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
-import { toneFor } from "@/utils/status"
+import type { Tone } from "@/utils/status"
 
 /** An employee at a glance, without leaving the list: base salary, payroll status, salary structure,
  * bank details, employment and the salary slip of the pay cycle (the latest slip when no cycle is given). */
@@ -66,16 +91,23 @@ const props = defineProps<{ employee: string | null; from?: string; to?: string 
 defineEmits<{ close: [] }>()
 
 const data = ref<Record<string, any> | null>(null)
+// The slip's days, earnings and deductions; they stay out when the user may not read the slip itself
+const slip = ref<SlipDetails | null>(null)
 watch(
 	() => props.employee,
 	async (employee) => {
-		data.value = null
+		data.value = slip.value = null
 		if (!employee) return
-		data.value = await api("centhr.api.employee.get_quick_view", {
+		const result = await api("centhr.api.employee.get_quick_view", {
 			employee,
 			from_date: props.from || undefined,
 			to_date: props.to || undefined,
 		})
+		if (props.employee !== employee) return
+		data.value = result
+		if (!result.salary_slip) return
+		const details = await api<SlipDetails>(`${METHOD}.get_salary_slip_details`, { name: result.salary_slip.name }, { silent: true }).catch(() => null)
+		if (props.employee === employee) slip.value = details
 	},
 	{ immediate: true }
 )
@@ -87,13 +119,31 @@ const baseSalary = computed(() => {
 	return assignment ? money(assignment.base, assignment.currency) : "—"
 })
 const payrollStatus = computed(() => data.value!.salary_slip?.status || "Pending")
-const payrollTone = computed(() => (data.value!.salary_slip ? toneFor("Salary Slip", payrollStatus.value) : "amber"))
+const figures = computed<{ label: string; value: string; tone?: Tone }[]>(() => {
+	const summary = data.value!.salary_slip
+	return [
+		{ label: "Monthly base", value: baseSalary.value },
+		{ label: props.from ? "Cycle payroll" : "Latest payroll", value: payrollStatus.value },
+		...(summary ? [{ label: "Net pay", value: money(summary.net_pay, summary.currency), tone: (summary.net_pay > 0 ? "green" : "red") as Tone }] : []),
+	]
+})
+/** The slip in four figures, for a user who sees its totals but may not open it. */
+const slipSummary = computed(() => {
+	const summary = data.value!.salary_slip
+	return [
+		{ label: "Period", value: `${formatDateShort(summary.start_date)} → ${formatDateShort(summary.end_date)}` },
+		{ label: "Gross pay", value: money(summary.gross_pay, summary.currency) },
+		{ label: "Deductions", value: money(summary.total_deduction, summary.currency) },
+		{ label: "Net pay", value: money(summary.net_pay, summary.currency) },
+	]
+})
 const canAssign = computed(
 	() => !data.value!.assignment && data.value!.status === "Active" && can("Salary Structure Assignment").create
 )
 
 interface Group {
 	title: string
+	icon: string
 	badge?: string
 	items: { label: string; value?: string | null; warn?: boolean }[]
 }
@@ -101,10 +151,10 @@ interface Group {
 const groups = computed<Group[]>(() => {
 	const d = data.value!
 	const assignment = d.assignment
-	const slip = d.salary_slip
-	return [
+		return [
 		{
 			title: "Salary structure",
+			icon: "lucide-layers",
 			badge: assignment ? undefined : "Missing assignment",
 			items: [
 				{ label: "Structure name", value: assignment?.salary_structure || "None" },
@@ -113,6 +163,7 @@ const groups = computed<Group[]>(() => {
 		},
 		{
 			title: "Banking & payment details",
+			icon: "lucide-landmark",
 			items: [
 				{ label: "Bank name", value: d.bank_name || "Not configured", warn: !d.bank_name },
 				{ label: "Account number", value: d.bank_ac_no },
@@ -122,6 +173,7 @@ const groups = computed<Group[]>(() => {
 		},
 		{
 			title: "Employment details",
+			icon: "lucide-briefcase",
 			items: [
 				{ label: "Joined", value: d.date_of_joining && formatDateShort(d.date_of_joining) },
 				...(d.relieving_date ? [{ label: "Relieved", value: formatDateShort(d.relieving_date) }] : []),
@@ -132,18 +184,8 @@ const groups = computed<Group[]>(() => {
 			],
 		},
 		{
-			title: props.from ? "Salary slip of this cycle" : "Latest salary slip",
-			items: slip
-				? [
-						{ label: "Period", value: `${formatDateShort(slip.start_date)} → ${formatDateShort(slip.end_date)}` },
-						{ label: "Gross pay", value: money(slip.gross_pay, slip.currency) },
-						{ label: "Deductions", value: money(slip.total_deduction, slip.currency) },
-						{ label: "Net pay", value: money(slip.net_pay, slip.currency) },
-					]
-				: [{ label: "Status", value: "No salary slip" }],
-		},
-		{
 			title: "Contact",
+			icon: "lucide-id-card",
 			items: [
 				{ label: "Work email", value: d.company_email },
 				{ label: "Personal email", value: d.personal_email },

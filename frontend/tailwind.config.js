@@ -34,6 +34,7 @@ export default {
 					primary: "var(--ch-primary)",
 					"primary-hover": "var(--ch-primary-hover)",
 					"on-primary": "var(--ch-on-primary)",
+					band: "var(--ch-band)",
 					green: tone("green"),
 					amber: tone("amber"),
 					red: tone("red"),

@@ -106,7 +106,7 @@
 	</DataTable>
 	<Pager v-model:page="page" v-model:page-size="pageSize" :total="filtered.length" />
 
-	<SalarySlipQuickView :name="quickView" @close="quickView = null" @action="quickAction" />
+	<SalarySlipQuickView :name="quickView" :comparison="quickComparison" @close="quickView = null" @action="quickAction" @reconcile="openReconciliation" />
 	<ExcelReconcileDialog v-model:open="reconcileOpen" v-model:result="reconciled" :scope="scope" :loading="reconciling" />
 </template>
 
@@ -225,6 +225,12 @@ const EXCEL_STATUSES = Object.keys(EXCEL_TONES)
 const excelStatus = ref("")
 /** How each employee's slip compares with the master sheet, shown as a badge on the slip. */
 const excel = computed(() => Object.fromEntries((reconciled.value?.rows || []).map((r) => [r.employee, r.status])))
+// The open slip's row of the reconciliation, for its quick view
+const quickComparison = computed(() => (quickView.value && reconciled.value?.rows?.find((r) => r.salary_slip === quickView.value)) || null)
+function openReconciliation() {
+	quickView.value = null
+	reconcileOpen.value = true
+}
 // Without a compared sheet the Excel filter is hidden, so it must not go on filtering
 watch(reconciled, (value) => !value?.rows?.length && (excelStatus.value = ""))
 const excelNote = computed(() => {

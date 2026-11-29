@@ -38,6 +38,23 @@ Some tabs show a count next to their name:
 | **Advances & Deductions** | The advances that are not yet recovered |
 | **Compliance** | The obligations that are past their deadline. When none is, the obligations that are due within 7 days |
 
+## Quick views
+
+A quick view opens on top of the dashboard, so you do not leave the tab.
+
+Select the name of an employee on any tab to see the employee:
+
+- The header shows the employee ID, the status, the monthly base salary, the payroll status of the cycle and the net pay.
+- The cards show the salary structure, the bank details, the employment details and the contact details.
+- **Salary slip of this cycle** shows the work days, absent days, days of leave without pay (LWP) and paid days, and then every earning and deduction of the salary slip.
+
+Select a salary slip on the **Payroll Processing** tab to see the salary slip:
+
+- The header shows the gross pay, the deductions and the net pay.
+- **Master Excel comparison** shows the net pay and the paid days of the salary slip against the master sheet of the cycle. It shows only when you uploaded a master sheet. Select **Open reconciliation** to see all employees.
+- The bottom line shows gross pay less total deductions as the net payable.
+- For a draft salary slip, select **Recalculate** or **Delete slip**. Select **View salary slip** to open the full salary slip.
+
 ## Pre-Check Audit
 
 Run the audit before every payroll run. Each card counts the employees who fail one check. Select a card to see those employees.

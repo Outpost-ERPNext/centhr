@@ -1,74 +1,87 @@
 <template>
-	<Dialog :open="!!name" :title="slip ? slip.employee_name : 'Salary slip'" size="2xl" @update:open="(value: boolean) => !value && $emit('close')">
-		<div v-if="slip" class="flex flex-col gap-4 text-[13px]">
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ch-ink-3">
-				<span class="tabular-nums">{{ slip.name }}</span>
-				<StatusBadge pill doctype="Salary Slip" :status="slip.status" />
-				<span>{{ [slip.employee, slip.designation, slip.department].filter(Boolean).join(" · ") }}</span>
-				<span class="ml-auto">{{ formatDateShort(slip.start_date) }} → {{ formatDateShort(slip.end_date) }}</span>
-			</div>
-
-			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-				<div v-for="item in days" :key="item.label" class="rounded-4 border border-ch-line px-3 py-2">
-					<div class="text-[11.5px] uppercase tracking-wide text-ch-ink-3">{{ item.label }}</div>
-					<div class="text-[16px] font-semibold tabular-nums" :class="item.warn ? 'text-ch-amber-ink' : 'text-ch-ink'">{{ formatNumber(item.value) }}</div>
-				</div>
-			</div>
-
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-				<section v-for="part in parts" :key="part.title" class="rounded-4 border border-ch-line">
-					<h3 class="border-b border-ch-line px-3 py-2 font-medium text-ch-ink">{{ part.title }}</h3>
-					<dl class="px-3 py-1">
-						<div v-for="line in part.lines" :key="line.salary_component" class="flex justify-between gap-3 py-1">
-							<dt class="flex min-w-0 items-center gap-1.5 text-ch-ink-2">
-								<span class="truncate">{{ line.salary_component }}</span>
-								<StatusBadge v-if="line.salary_component === slip.iou_component" pill tone="amber" status="Advance recovery" />
-							</dt>
-							<dd class="tabular-nums text-ch-ink">{{ money(line.amount) }}</dd>
-						</div>
-						<p v-if="!part.lines.length" class="py-2 text-ch-ink-3">None</p>
-					</dl>
-					<div class="flex justify-between border-t border-ch-line px-3 py-2 font-medium text-ch-ink">
-						<span>{{ part.totalLabel }}</span>
-						<span class="tabular-nums">{{ money(part.total) }}</span>
+	<QuickViewShell :open="!!name" :loading="!slip" @close="$emit('close')">
+		<template #header>
+			<template v-if="slip">
+				<span class="flex size-10 shrink-0 items-center justify-center rounded-4 bg-white/10 text-[14px] font-semibold" aria-hidden="true">{{ initials(slip.employee_name) }}</span>
+				<div class="min-w-0">
+					<div class="flex flex-wrap items-center gap-2">
+						<h3 class="truncate text-[16px] font-semibold leading-5">{{ slip.employee_name }}</h3>
+						<span class="rounded-full bg-white/10 px-2 py-0.5 text-[11.5px] font-medium tabular-nums">{{ slip.employee }}</span>
+						<StatusBadge pill doctype="Salary Slip" :status="slip.status" />
 					</div>
-				</section>
-			</div>
+					<p class="mt-0.5 truncate text-[12.5px] text-white/60">{{ [slip.designation, slip.department, slip.name].filter(Boolean).join(" · ") }}</p>
+				</div>
+				<QuickViewFigures :items="figures" />
+			</template>
+			<h3 v-else class="text-[16px] font-semibold leading-5">Salary slip</h3>
+		</template>
 
-			<div class="flex items-center justify-between rounded-4 px-4 py-3" :class="slip.net_pay > 0 ? 'bg-ch-green-bg text-ch-green-ink' : 'bg-ch-red-bg text-ch-red-ink'">
-				<span class="font-medium">Net pay</span>
-				<span class="text-[18px] font-semibold tabular-nums">{{ money(slip.net_pay) }}</span>
-			</div>
+		<template v-if="slip">
+			<SalarySlipBreakdown :slip="slip">
+				<section v-if="comparison" class="rounded-5 border border-ch-line bg-ch-surface px-4 py-3">
+					<header class="flex flex-wrap items-center gap-2">
+						<span class="lucide-file-spreadsheet size-4 text-ch-ink-3" aria-hidden="true" />
+						<h4 class="text-[12px] font-semibold uppercase tracking-wide text-ch-ink-2">Master Excel comparison</h4>
+						<StatusBadge pill :tone="RECONCILE_TONES[comparison.status]" :status="comparison.status" />
+						<Button class="ml-auto" size="sm" variant="ghost" icon-right="lucide-arrow-up-right" label="Open reconciliation" @click="$emit('reconcile')" />
+					</header>
+					<dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+						<div v-for="item in compared" :key="item.label" class="min-w-0">
+							<dt class="truncate text-[10.5px] font-medium uppercase tracking-wide text-ch-ink-3">{{ item.label }}</dt>
+							<dd class="truncate font-semibold tabular-nums" :class="item.tone ? `text-ch-${item.tone}-ink` : 'text-ch-ink'">{{ item.value }}</dd>
+						</div>
+					</dl>
+					<p v-if="comparison.remarks.length" class="mt-2 text-[12.5px] text-ch-ink-3">{{ comparison.remarks.join("; ") }}</p>
+				</section>
+			</SalarySlipBreakdown>
 
 			<p v-if="slip.bank_name || slip.bank_account_no" class="text-ch-ink-3">
 				Paid to {{ [slip.bank_name, slip.bank_account_no].filter(Boolean).join(" · ") }}
 			</p>
-		</div>
-		<div v-else class="flex justify-center py-10"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
+		</template>
 
-		<template #actions>
-			<div class="flex flex-wrap justify-end gap-2">
-				<template v-if="slip?.docstatus === 0 && !readonly">
-					<Button theme="red" icon-left="lucide-trash-2" label="Delete" @click="$emit('action', 'delete', slip.name)" />
-					<Button icon-left="lucide-refresh-cw" label="Recalculate" @click="$emit('action', 'recalculate', slip.name)" />
+		<template v-if="slip" #footer>
+			<div class="flex flex-wrap items-center gap-2">
+				<template v-for="item in equation" :key="item.label">
+					<span v-if="item.sign" class="text-[15px] text-ch-ink-3" aria-hidden="true">{{ item.sign }}</span>
+					<div class="rounded-4 border px-3 py-1.5" :class="item.tone ? `border-transparent bg-ch-${item.tone}-bg text-ch-${item.tone}-ink` : 'border-ch-line text-ch-ink'">
+						<div class="text-[10.5px] font-medium uppercase tracking-wide" :class="item.tone ? '' : 'text-ch-ink-3'">{{ item.label }}</div>
+						<div class="text-[14px] font-semibold tabular-nums">{{ money(item.value) }}</div>
+					</div>
 				</template>
-				<Button v-if="slip" variant="solid" icon-left="lucide-external-link" label="Open full slip" :route="routeFor('Salary Slip', slip.name)!" />
+			</div>
+			<div class="ml-auto flex flex-wrap gap-2">
+				<Button v-if="editable" icon-left="lucide-refresh-cw" label="Recalculate" @click="$emit('action', 'recalculate', slip.name)" />
+				<Button icon-left="lucide-file-text" label="View salary slip" :route="routeFor('Salary Slip', slip.name)!" />
+				<Button v-if="editable" variant="solid" theme="red" icon-left="lucide-trash-2" label="Delete slip" @click="$emit('action', 'delete', slip.name)" />
 			</div>
 		</template>
-	</Dialog>
+	</QuickViewShell>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Button, Dialog, LoadingIndicator } from "frappe-ui"
+import { Button } from "frappe-ui"
+import QuickViewFigures from "@/components/QuickViewFigures.vue"
+import QuickViewShell from "@/components/QuickViewShell.vue"
+import SalarySlipBreakdown from "@/components/SalarySlipBreakdown.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
+import { RECONCILE_TONES, type ReconcileRow } from "@/data/masterSheet"
 import { getSlipDetails, type SlipDetails } from "@/data/payrollDashboard"
-import { formatCurrency, formatDateShort, formatNumber } from "@/utils/format"
+import { formatCurrency, formatNumber, initials } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
+import type { Tone } from "@/utils/status"
 
-/** A salary slip at a glance, without leaving the dashboard: days, earnings, deductions and net pay. */
-const props = defineProps<{ name: string | null; /** Without the actions that change a draft slip. */ readonly?: boolean }>()
-defineEmits<{ close: []; action: [action: "recalculate" | "delete", name: string] }>()
+/** A salary slip at a glance, without leaving the dashboard: days, earnings, deductions and net pay,
+ * and how it compares with the cycle's master Excel sheet. */
+const props = defineProps<{
+	name: string | null
+	/** Without the actions that change a draft slip. */
+	readonly?: boolean
+	/** The slip's row in the Excel reconciliation, when the cycle has a master sheet. */
+	comparison?: ReconcileRow | null
+}>()
+defineEmits<{ close: []; action: [action: "recalculate" | "delete", name: string]; reconcile: [] }>()
 
 const slip = ref<SlipDetails | null>(null)
 watch(
@@ -80,15 +93,29 @@ watch(
 	{ immediate: true }
 )
 
-const money = (value: number) => formatCurrency(value, slip.value?.currency)
-const days = computed(() => [
-	{ label: "Working days", value: slip.value!.total_working_days },
-	{ label: "Payment days", value: slip.value!.payment_days },
-	{ label: "Absent", value: slip.value!.absent_days, warn: slip.value!.absent_days > 0 },
-	{ label: "Leave without pay", value: slip.value!.leave_without_pay, warn: slip.value!.leave_without_pay > 0 },
+const money = (value: number | null) => (value === null ? "—" : formatCurrency(value, slip.value?.currency))
+const editable = computed(() => slip.value?.docstatus === 0 && !props.readonly)
+const netTone = computed<Tone>(() => (slip.value!.net_pay > 0 ? "green" : "red"))
+
+const figures = computed(() => [
+	{ label: "Gross pay", value: money(slip.value!.gross_pay) },
+	{ label: "Deductions", value: `−${money(slip.value!.total_deduction)}` },
+	{ label: "Net pay", value: money(slip.value!.net_pay), tone: netTone.value },
 ])
-const parts = computed(() => [
-	{ title: "Earnings", lines: slip.value!.earnings, totalLabel: "Gross pay", total: slip.value!.gross_pay },
-	{ title: "Deductions", lines: slip.value!.deductions, totalLabel: "Total deductions", total: slip.value!.total_deduction },
+const equation = computed<{ label: string; value: number; sign?: string; tone?: Tone }[]>(() => [
+	{ label: "Gross pay", value: slip.value!.gross_pay },
+	{ label: "Total deductions", value: slip.value!.total_deduction, sign: "−" },
+	{ label: "Net payable", value: slip.value!.net_pay, sign: "=", tone: netTone.value },
 ])
+
+const days = (value: number | null) => (value === null ? "—" : `${formatNumber(value)}d`)
+const compared = computed<{ label: string; value: string; tone?: Tone }[]>(() => {
+	const row = props.comparison!
+	return [
+		{ label: "ERP net pay", value: money(row.erp_net_pay) },
+		{ label: "Excel net pay", value: money(row.excel_net_pay) },
+		{ label: "Variance (net)", value: money(row.variance), tone: row.variance === null ? undefined : row.variance ? "red" : "green" },
+		{ label: "Paid days (ERP vs Excel)", value: `${days(row.erp_payment_days)} vs ${days(row.excel_payment_days)}` },
+	]
+})
 </script>
