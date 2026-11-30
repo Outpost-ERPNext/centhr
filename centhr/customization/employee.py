@@ -3,8 +3,7 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-# ABBR resolves to the employee's Company.abbr (erpnext naming_series_variables hook)
-EMPLOYEE_NAMING_SERIES = ".ABBR.-EMP-.#####"
+PREFERRED_CONTACT_EMAIL = "Company Email"
 
 # Employee fields HR must fill. Reports To is handled apart: it is required only
 # when No Line Manager is not ticked (see payroll.validate_line_manager).
@@ -121,21 +120,24 @@ def create_custom_fields():
 				frappe.db.commit()
 				frappe.clear_cache(doctype=doctype)
 
-	set_employee_naming_series()
 	set_mandatory_fields()
+	set_preferred_contact_email()
+
+
+def set_preferred_contact_email():
+	make_property_setter(
+		"Employee", "prefered_contact_email", "default", PREFERRED_CONTACT_EMAIL, "Text",
+		validate_fields_for_doctype=False,
+	)
+	make_property_setter(
+		"Employee", "prefered_contact_email", "read_only", "1", "Check", validate_fields_for_doctype=False
+	)
+	frappe.clear_cache(doctype="Employee")
 
 
 def set_mandatory_fields():
 	for fieldname in MANDATORY_FIELDS:
 		make_property_setter("Employee", fieldname, "reqd", "1", "Check", validate_fields_for_doctype=False)
-	frappe.clear_cache(doctype="Employee")
-
-
-def set_employee_naming_series():
-	for prop in ("options", "default"):
-		make_property_setter(
-			"Employee", "naming_series", prop, EMPLOYEE_NAMING_SERIES, "Text", validate_fields_for_doctype=False
-		)
 	frappe.clear_cache(doctype="Employee")
 
 
@@ -152,13 +154,23 @@ def delete_custom_fields():
 
 	frappe.db.delete(
 		"Property Setter",
-		{"doc_type": "Employee", "field_name": "naming_series", "property": ("in", ["options", "default"])},
+		{"doc_type": "Employee", "field_name": ("in", MANDATORY_FIELDS), "property": "reqd"},
 	)
 	frappe.db.delete(
 		"Property Setter",
-		{"doc_type": "Employee", "field_name": ("in", MANDATORY_FIELDS), "property": "reqd"},
+		{
+			"doc_type": "Employee",
+			"field_name": "prefered_contact_email",
+			"property": ("in", ["default", "read_only"]),
+		},
 	)
 	frappe.clear_cache(doctype="Employee")
+
+
+def enforce_preferred_contact_email(doc, method=None):
+	# Preferred Contact Email is read only and always Company Email, also for API and import records
+	doc.prefered_contact_email = PREFERRED_CONTACT_EMAIL
+	doc.prefered_email = doc.company_email
 
 
 def validate_cross_company(doc, method=None):

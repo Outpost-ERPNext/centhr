@@ -3,9 +3,9 @@
 
 """Attendance regularization from the `attendance` web form.
 
-The web form saves one Attendance Request and sends `employee_code_confirmation` and
-`request_dates` (one row per day, each with its own reason) with the form data. Attendance
-Request has no fields for them, so they are read from the request here. The submitted
+The web form saves one Attendance Request and sends `request_dates` (one row per day, each
+with its own reason) with the form data. Attendance Request has no field for them, so they
+are read from the request here. The submitted
 request becomes the first day, and `after_insert` creates one more request for each other day.
 """
 
@@ -26,7 +26,7 @@ def before_insert(doc, method=None):
 
 	frappe.flags.attendance_request_warnings = []
 	data = get_submitted_data()
-	validate_employee(doc, (data.get("employee_code_confirmation") or "").strip())
+	validate_employee(doc)
 	days = get_request_days(doc, data.get("request_dates"))
 
 	first = days[0]
@@ -75,10 +75,7 @@ def show_attendance_warnings() -> None:
 	)
 
 
-def validate_employee(doc, confirmation: str) -> None:
-	if confirmation != doc.employee:
-		frappe.throw(_("Employee Code Confirmation does not match the selected employee."))
-
+def validate_employee(doc) -> None:
 	if not frappe.db.exists("Employee", {"name": doc.employee, "company": doc.company, "status": "Active"}):
 		frappe.throw(_("Employee {0} is not an active employee of {1}.").format(doc.employee, doc.company))
 

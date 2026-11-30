@@ -1,10 +1,6 @@
 import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
-from frappe.custom.doctype.property_setter.property_setter import make_property_setter
-
-# ABBR resolves to the employee's Company.abbr (erpnext naming_series_variables hook)
-EMPLOYEE_NAMING_SERIES = ".ABBR.-EMP-.#####"
 
 
 def create_custom_fields():
@@ -16,34 +12,33 @@ def create_custom_fields():
 				"label": "Company",
 				"options": "Company",
 				"insert_after": "total_holidays",
-                "reqd": 1,
+				"reqd": 1,
 			},
-            {
-                "fieldname": "is_active",
-                "fieldtype": "Check",
-                "label": "Is Active",
-                "insert_after": "company",
-            }
-   
+			{
+				"fieldname": "is_active",
+				"fieldtype": "Check",
+				"label": "Is Active",
+				"insert_after": "company",
+				# A new holiday list starts as the company's active list
+				"default": "1",
+			},
 		]
 	}
 
 	for doctype, fields in custom_fields.items():
 		for field in fields:
-			if not frappe.db.exists("Custom Field", {"dt": doctype, "fieldname": field["fieldname"]}):
+			existing = frappe.db.get_value(
+				"Custom Field", {"dt": doctype, "fieldname": field["fieldname"]}, ["name", "default"], as_dict=True
+			)
+			if not existing:
 				create_custom_field(doctype, field)
-				frappe.db.commit()
-				frappe.clear_cache(doctype=doctype)
-
-	set_employee_naming_series()
-
-
-def set_employee_naming_series():
-	for prop in ("options", "default"):
-		make_property_setter(
-			"Employee", "naming_series", prop, EMPLOYEE_NAMING_SERIES, "Text", validate_fields_for_doctype=False
-		)
-	frappe.clear_cache(doctype="Employee")
+			elif "default" in field and existing.default != field["default"]:
+				# Fields made before a default was added get it on the next migrate
+				frappe.db.set_value("Custom Field", existing.name, "default", field["default"])
+			else:
+				continue
+			frappe.db.commit()
+			frappe.clear_cache(doctype=doctype)
 
 
 def delete_custom_fields():
@@ -55,12 +50,6 @@ def delete_custom_fields():
 				frappe.delete_doc("Custom Field", f"{doctype}-{field_name}", ignore_missing=True)
 				frappe.db.commit()
 				frappe.clear_cache(doctype=doctype)
-
-	frappe.db.delete(
-		"Property Setter",
-		{"doc_type": "Employee", "field_name": "naming_series", "property": ("in", ["options", "default"])},
-	)
-	frappe.clear_cache(doctype="Employee")
 
 
 def validate_cross_company(doc, method=None):

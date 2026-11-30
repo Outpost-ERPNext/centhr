@@ -376,6 +376,7 @@ centhr.migration.SECTIONS = {
 const form_events = {
 	setup(frm) {
 		frm.migration_tables = {};
+		frm.migration_sections_ready = centhr.migration.load_sections(frm);
 		for (const [section, config] of Object.entries(centhr.migration.SECTIONS)) {
 			if (config.filters.includes("employee")) {
 				frm.set_query(`${section}_employee`, () => ({ filters: { company: frm.doc.company } }));
@@ -408,14 +409,18 @@ const form_events = {
 
 	refresh(frm) {
 		frm.disable_save();
-		frm.trigger("render_migration_order");
 		frm.trigger("set_connected_site");
 
-		for (const section of Object.keys(centhr.migration.SECTIONS)) {
-			if (!frm.migration_tables[section]) {
-				frm.migration_tables[section] = new centhr.migration.MigrationTable(frm, section);
+		frm.migration_sections_ready.then(() => {
+			frm.trigger("render_migration_order");
+			for (const { section, enabled } of centhr.migration.ORDER) {
+				centhr.migration.toggle_tab(frm, section, enabled);
+				// A section added in CentHr Settings has no tab until the form reloads with its fields
+				if (enabled && !frm.migration_tables[section] && frm.get_field(`${section}_table`)) {
+					frm.migration_tables[section] = new centhr.migration.MigrationTable(frm, section);
+				}
 			}
-		}
+		});
 	},
 
 	company(frm) {
@@ -452,7 +457,9 @@ const form_events = {
 	},
 
 	render_migration_order(frm) {
-		const order = Object.values(centhr.migration.SECTIONS).map((config) => config.label);
+		const order = centhr.migration.ORDER.filter((row) => row.enabled)
+			.map((row) => centhr.migration.SECTIONS[row.section]?.label)
+			.filter(Boolean);
 		frm.get_field("migration_order").$wrapper.html(`
 			<div class="text-muted small">
 				<p>${__("Records depend on each other, so migrate the sections in this order:")}</p>
@@ -471,6 +478,63 @@ for (const section of Object.keys(centhr.migration.SECTIONS)) {
 }
 
 frappe.ui.form.on("Centhr Data Migration Tool", form_events);
+
+// Sections in CentHr Settings > Migration order; built-in ones until the settings are read
+centhr.migration.ORDER = Object.keys(centhr.migration.SECTIONS).map((section) => ({ section, enabled: 1 }));
+
+/** Reads the sections from CentHr Settings and sets up the DocTypes added there. */
+centhr.migration.load_sections = function (frm) {
+	return frappe
+		.xcall(`${MIGRATION_METHOD}.get_sections`)
+		.then((sections) => {
+			centhr.migration.ORDER = sections.map(({ section, enabled }) => ({ section, enabled }));
+			for (const config of sections) {
+				if (!config.is_standard) {
+					centhr.migration.add_section(frm, config);
+				} else if (config.columns && centhr.migration.SECTIONS[config.section]) {
+					// Columns changed in CentHr Settings replace the built-in ones
+					centhr.migration.SECTIONS[config.section].columns = config.columns;
+				}
+			}
+		})
+		.catch(() => {
+			// The built-in sections still work without the settings
+		});
+};
+
+centhr.migration.add_section = function (frm, config) {
+	const { section } = config;
+	centhr.migration.SECTIONS[section] = {
+		doctype: config.doctype,
+		label: config.label,
+		filters: config.filters,
+		columns: config.columns,
+	};
+	// Handlers outlive the form, so a reopened form must not add a second one
+	centhr.migration.registered = centhr.migration.registered || new Set();
+	if (!centhr.migration.registered.has(section)) {
+		centhr.migration.registered.add(section);
+		frappe.ui.form.on("Centhr Data Migration Tool", {
+			[`${section}_fetch`]: (frm) => frm.migration_tables[section]?.fetch(),
+		});
+	}
+	if (config.filters.includes("employee")) {
+		frm.set_query(`${section}_employee`, () => ({ filters: { company: frm.doc.company } }));
+	}
+	if (config.filters.includes("from_date") && !frm.doc[`${section}_from_date`]) {
+		const today = frappe.datetime.get_today();
+		frm.doc[`${section}_from_date`] = frappe.datetime.add_months(today, -1);
+		frm.doc[`${section}_to_date`] = today;
+	}
+};
+
+/** Hides the tab of a section turned off in CentHr Settings. */
+centhr.migration.toggle_tab = function (frm, section, enabled) {
+	const tab = (frm.layout.tabs || []).find((t) => t.df.fieldname === `${section}_tab`);
+	if (!tab) return;
+	tab.df.hidden = enabled ? 0 : 1;
+	tab.refresh();
+};
 
 // What each filter takes while it is empty
 centhr.migration.EMPTY_FILTERS = {

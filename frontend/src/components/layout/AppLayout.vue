@@ -32,6 +32,9 @@
 import { provide, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import AppSidebar from "./AppSidebar.vue"
+import { startSummaryPolling } from "@/data/notifications"
+
+startSummaryPolling()
 
 const drawerOpen = ref(false)
 provide("openSidebar", () => (drawerOpen.value = true))

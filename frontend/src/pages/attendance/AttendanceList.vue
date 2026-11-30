@@ -33,37 +33,9 @@
 				{ label: 'Register', value: 'register' },
 			]"
 		/>
-		<div v-if="view === 'records'" class="flex flex-wrap items-center gap-1.5">
-			<button
-				v-for="s in statusOptions"
-				:key="s"
-				class="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px]"
-				:class="list.state.filters.status === s ? 'border-ch-ink text-ch-ink' : 'border-ch-line text-ch-ink-2 hover:border-ch-line-2'"
-				@click="list.state.filters.status = list.state.filters.status === s ? '' : s"
-			>
-				<span class="size-2 rounded-full" :style="{ background: `var(--ch-${toneFor('Attendance', s)}-dot)` }" />
-				{{ s }}
-				<span class="tabular-nums text-ch-ink-3">{{ statusCounts[s] || 0 }}</span>
-			</button>
-			<!-- Attendance of employees with pending leave (PLA) or a pending attendance request (ARR) -->
-			<span class="mx-1 h-4 w-px bg-ch-line" aria-hidden="true" />
-			<button
-				v-for="p in PENDING_CHIPS"
-				:key="p.value"
-				class="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px]"
-				:class="list.state.filters.pending === p.value ? 'border-ch-ink text-ch-ink' : 'border-ch-line text-ch-ink-2 hover:border-ch-line-2'"
-				:aria-pressed="list.state.filters.pending === p.value"
-				:title="`Attendance of employees with ${p.label.toLowerCase()} in the date range`"
-				@click="list.state.filters.pending = list.state.filters.pending === p.value ? '' : p.value"
-			>
-				<span
-					class="inline-flex h-4 min-w-6 items-center justify-center rounded-[4px] px-1 text-[10px] font-semibold"
-					:style="{ background: `var(--ch-${p.tone}-bg)`, color: `var(--ch-${p.tone}-ink)` }"
-				>{{ p.code }}</span>
-				{{ p.label }}
-			</button>
-		</div>
 	</div>
+
+	<AttendanceCards v-if="view === 'records'" class="mx-5 mt-3" :cards="cards" />
 
 	<template v-if="view === 'records'">
 		<FilterBar
@@ -195,16 +167,18 @@ import Pager from "@/components/Pager.vue"
 import PayrollCycleNav from "@/components/PayrollCycleNav.vue"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
+import AttendanceCards from "@/components/AttendanceCards.vue"
 import AttendanceRegister from "./AttendanceRegister.vue"
 import MarkAttendanceDialog from "./MarkAttendanceDialog.vue"
 import { api } from "@/data/api"
-import { dateFilter, getGroupCounts, getList, useDocList, type Filter, type ListState } from "@/data/list"
-import { loadMeta, selectOptions } from "@/data/meta"
+import { dateFilter, getList, useDocList, type Filter, type ListState } from "@/data/list"
+import { loadMeta } from "@/data/meta"
 import { can } from "@/data/permissions"
 import { formatDate } from "@/utils/format"
 import { getPendingLeaves, type PendingLeave } from "@/data/leave"
-import { ATTENDANCE_SUMMARY_STATUSES, PENDING_LEAVE, PENDING_REQUEST, docstatusLabel, toneFor } from "@/utils/status"
+import { PENDING_LEAVE, docstatusLabel } from "@/utils/status"
 import { getEmployeesWithPending } from "@/data/attendanceRequest"
+import { buildCards, useAttendanceSummary, type SummaryScope } from "@/data/attendanceSummary"
 import { readStorage, writeStorage } from "@/utils/storage"
 
 const router = useRouter()
@@ -214,22 +188,20 @@ loadMeta("Attendance")
 const view = ref(route.query.view === "register" ? "register" : readStorage("centhr-attendance-view", "records"))
 watch(view, (v) => writeStorage("centhr-attendance-view", v))
 
-const PENDING_CHIPS = [
-	{ value: "leave", label: "Pending leave", code: PENDING_LEAVE.code, tone: PENDING_LEAVE.tone },
-	{ value: "request", label: "Pending attendance request", code: PENDING_REQUEST.code, tone: PENDING_REQUEST.tone },
-]
-
-const statusOptions = computed(() =>
-	selectOptions("Attendance", "status").filter((s) => ATTENDANCE_SUMMARY_STATUSES.includes(s))
-)
+/** The date filter as a from–to range; either end is empty when the filter leaves it open. */
+function dateRange(state: ListState) {
+	const { date_op: op, date_from: dateFrom, date_to: dateTo } = state.filters
+	return {
+		from: op && op !== "<=" ? dateFrom || undefined : undefined,
+		to: op === "between" ? dateTo || undefined : op === "=" || op === "<=" ? dateFrom || undefined : undefined,
+	}
+}
 
 async function baseFilters(state: ListState): Promise<Filter[]> {
 	const filters: Filter[] = []
 	if (state.filters.pending === "leave" || state.filters.pending === "request") {
 		// Pending items that overlap the date filter, or any pending item when there is none
-		const { date_op: op, date_from: dateFrom, date_to: dateTo } = state.filters
-		const from = op && op !== "<=" ? dateFrom : undefined
-		const to = op === "between" ? dateTo : op === "=" || op === "<=" ? dateFrom : undefined
+		const { from, to } = dateRange(state)
 		const names = await getEmployeesWithPending(state.filters.pending, { from, to, company: state.filters.company })
 		filters.push(["employee", "in", names.length ? names : [""]])
 	}
@@ -265,14 +237,36 @@ const list = useDocList({
 	},
 })
 
-const statusCounts = ref<Record<string, number>>({})
-async function loadCounts() {
-	statusCounts.value = await baseFilters(list.state)
-		.then((filters) => getGroupCounts("Attendance", "status", filters))
-		.catch(() => ({}))
+// Employee counts for the cards; the status filter only picks rows, so the counts ignore it
+const summaryScope = (): SummaryScope => {
+	const f = list.state.filters
+	return {
+		...dateRange(list.state),
+		company: f.company,
+		department: f.department,
+		employee: f.employee,
+		filters: () => baseFilters(list.state),
+		withCancelled: !!f.state,
+	}
 }
-// The status chips filter the rows only, so their own counts ignore the status filter
-watch(() => JSON.stringify({ ...list.state.filters, status: "" }), loadCounts, { immediate: true })
+const summary = useAttendanceSummary(summaryScope, () => JSON.stringify({ ...list.state.filters, status: "" }))
+
+function toggleFilter(key: "status" | "pending", value: string) {
+	const f = list.state.filters
+	list.state.filters = { ...f, [key]: f[key] === value ? "" : value }
+}
+
+const cards = computed(() =>
+	buildCards(summary, summaryScope(), {
+		status: list.state.filters.status,
+		pending: list.state.filters.pending,
+		onAll: () => (list.state.filters = { ...list.state.filters, status: "", pending: "" }),
+		onStatus: (st) => toggleFilter("status", st),
+		onPending: (kind) => toggleFilter("pending", kind),
+		onUnmarked: () => (view.value = "register"),
+		onHolidays: (target) => router.push(target),
+	})
+)
 
 /** A picked suggestion filters on that one employee, shown in the Employee picker. */
 function pickEmployee(employee: string) {

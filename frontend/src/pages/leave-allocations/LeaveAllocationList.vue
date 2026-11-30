@@ -1,5 +1,5 @@
 <template>
-	<PageHeader :crumbs="[{ label: 'Leave Allocation' }]">
+	<PageHeader :crumbs="[LEAVES_CRUMB, { label: 'Leave Allocation' }]">
 		<template #actions>
 			<Button
 				v-if="can('Leave Allocation').create"
@@ -75,6 +75,7 @@ import DataTable, { type Column } from "@/components/DataTable.vue"
 import Pager from "@/components/Pager.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { useDocList, type Filter } from "@/data/list"
+import { LEAVES_CRUMB } from "@/data/leaves"
 import { can } from "@/data/permissions"
 import { formatDateShort, formatNumber, parseDate } from "@/utils/format"
 import { docstatusLabel } from "@/utils/status"

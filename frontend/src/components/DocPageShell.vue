@@ -125,6 +125,7 @@ import type { useDocPage } from "@/data/useDocPage"
 import { docstatusLabel } from "@/utils/status"
 import { listRouteFor } from "@/utils/routes"
 import { ORG_MASTER_CRUMB, isOrgMaster } from "@/data/orgMaster"
+import { LEAVES_CRUMB, isLeavePage } from "@/data/leaves"
 
 const props = defineProps<{
 	doctype: string
@@ -158,7 +159,8 @@ const doctypeLabel = computed(() => props.doctype)
 const listRoute = computed(() => listRouteFor(props.doctype) || "/")
 
 const crumbs = computed(() => [
-	...(props.parentCrumbs || (isOrgMaster(props.doctype) ? [ORG_MASTER_CRUMB] : [])),
+	...(props.parentCrumbs ||
+		(isOrgMaster(props.doctype) ? [ORG_MASTER_CRUMB] : isLeavePage(props.doctype) ? [LEAVES_CRUMB] : [])),
 	{ label: props.listLabel, route: listRoute.value },
 	{ label: props.page.isNew ? "New" : props.title || props.page.doc.value.name || "" },
 ])

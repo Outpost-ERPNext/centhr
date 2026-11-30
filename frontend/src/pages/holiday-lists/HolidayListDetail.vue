@@ -50,7 +50,16 @@ type Option = { label: string; value: string }
 const props = defineProps<{ name: string | null }>()
 const busy = ref<string | null>(null)
 
-const page = useDocPage("Holiday List", props.name, { onLoaded: updateTotal })
+// Whether the saved list is already the company's active one
+let wasActive = false
+const docPage = useDocPage("Holiday List", props.name, {
+	onLoaded: (doc) => {
+		wasActive = !!props.name && !!doc.is_active
+		updateTotal()
+	},
+})
+// Saving asks first when it makes the list active, see confirmAndSave
+const page = { ...docPage, save: confirmAndSave }
 
 // The ERPNext form script (holiday_list.js) loads these on refresh and fills the pickers with set_data
 const countries = ref<Option[]>([])
@@ -101,38 +110,48 @@ function onChange(fieldname: string) {
 	}
 }
 
-/** Only one holiday list per company is active; the server deactivates the others on save. */
-async function confirmActive() {
+/** Unticking asks first; ticking is confirmed when the list is saved, see confirmAndSave. */
+function confirmActive() {
 	const d = page.doc.value
-	const active = !!d.is_active
-	// Setting the value here does not emit a change, so it does not ask again
-	const revert = () => {
-		d.is_active = active ? 0 : 1
-	}
-	let message: string
-	if (active) {
+	if (d.is_active) {
 		if (!d.company) {
-			revert()
+			d.is_active = 0
 			toast.error("Set a Company before you make this holiday list active")
-			return
 		}
-		const current = await api<string | null>(
-			"centhr.api.holiday_list.get_active_holiday_list",
-			{ company: d.company, exclude: page.isNew ? null : d.name },
-			{ silent: true }
-		).catch(() => null)
-		message = current
-			? `${current} is the active holiday list for ${d.company}. Make this list active instead? ${current} is deactivated, and this list is applied to all employees of ${d.company} when you save.`
-			: `Make this the active holiday list for ${d.company}? It is applied to all employees of ${d.company} when you save.`
-	} else {
-		message = `${d.company || "The company"} will have no active holiday list. Continue?`
+		return
 	}
 	dialog.confirm({
-		title: active ? "Make holiday list active" : "Deactivate holiday list",
-		message,
-		confirmLabel: active ? "Make active" : "Deactivate",
+		title: "Deactivate holiday list",
+		message: `${d.company || "The company"} will have no active holiday list. Continue?`,
+		confirmLabel: "Deactivate",
 		onConfirm: () => {},
-		onCancel: revert,
+		// Setting the value here does not emit a change, so it does not ask again
+		onCancel: () => (d.is_active = 1),
+	})
+}
+
+/**
+ * Only one holiday list per company is active, and saving an active list applies it to every employee
+ * of the company (centhr.api.holiday_list.apply_active_list). Before a save that does that, say so.
+ */
+async function confirmAndSave() {
+	const d = page.doc.value
+	if (!d.is_active || !d.company || wasActive) return docPage.save()
+
+	const impact = await api<{ current: string | null; employees: number }>(
+		"centhr.api.holiday_list.get_activation_impact",
+		{ company: d.company, exclude: page.isNew ? null : d.name }
+	).catch(() => null)
+	if (!impact) return
+
+	const list = d.holiday_list_name || d.name || "This holiday list"
+	const people = `${impact.employees} employee${impact.employees === 1 ? "" : "s"}`
+	const deactivated = impact.current ? ` ${impact.current} is deactivated.` : ""
+	dialog.confirm({
+		title: `Apply holiday list to ${d.company}`,
+		message: `${list} becomes the active holiday list for ${d.company} and is applied to all ${people} of ${d.company}.${deactivated}`,
+		confirmLabel: "Save and apply",
+		onConfirm: () => docPage.save(),
 	})
 }
 

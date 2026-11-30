@@ -97,7 +97,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, watch } from "vue"
-import { useRoute } from "vue-router"
+import { useRoute, useRouter } from "vue-router"
 import {
 	Sidebar,
 	SidebarHeader,
@@ -108,6 +108,7 @@ import {
 import { can } from "@/data/permissions"
 import { logout, session } from "@/data/session"
 import { ORG_MASTERS } from "@/data/orgMaster"
+import { LEAVE_PAGES } from "@/data/leaves"
 import { readStorage, writeStorage } from "@/utils/storage"
 
 // The CentHR space in Frappe Wiki, on this same site
@@ -117,6 +118,7 @@ defineProps<{ mobile?: boolean }>()
 defineEmits<{ navigate: [] }>()
 
 const route = useRoute()
+const router = useRouter()
 const { resolvedColorScheme, setColorScheme } = useColorScheme()
 
 interface NavLink {
@@ -143,7 +145,6 @@ const groups: { label: string; items: NavItem[] }[] = [
 		label: "Employee Master",
 		items: [
 			{ label: "Employees", icon: "lucide-users", route: "/employees", doctype: "Employee" },
-			{ label: "Leave Allocation", icon: "lucide-calendar-plus", route: "/leave-allocations", doctype: "Leave Allocation" },
 			{
 				label: "Shift",
 				icon: "lucide-timer",
@@ -172,8 +173,13 @@ const groups: { label: string; items: NavItem[] }[] = [
 				doctype: "Attendance Request",
 			},
 			{ label: "Employee Checkin", icon: "lucide-fingerprint", route: "/checkins", doctype: "Employee Checkin" },
-			{ label: "Leave Type", icon: "lucide-tags", route: "/leave-types", doctype: "Leave Type" },
-			{ label: "Leave Application", icon: "lucide-file-text", route: "/leave-applications", doctype: "Leave Application" },
+			{
+				label: "Leaves",
+				icon: "lucide-calendar-days",
+				route: "/leaves",
+				doctypes: LEAVE_PAGES.map((p) => p.doctype),
+				activeOn: LEAVE_PAGES.map((p) => p.route),
+			},
 		],
 	},
 	{
@@ -188,7 +194,7 @@ const groups: { label: string; items: NavItem[] }[] = [
 				doctype: "Salary Structure Assignment",
 			},
 			{
-				label: "IOU",
+				label: "Employee Advance",
 				icon: "lucide-hand-coins",
 				route: "/iou/dashboard",
 				doctypes: ["IOU and Loans", "Employee Advance", "Expense Claim"],
@@ -265,6 +271,7 @@ const menu = computed(() => [
 				icon: resolvedColorScheme.value === "dark" ? "lucide-sun" : "lucide-moon",
 				onClick: () => setColorScheme(resolvedColorScheme.value === "dark" ? "light" : "dark"),
 			},
+			{ label: "Website", icon: "lucide-globe", onClick: () => router.push("/website") },
 			{ label: "Open Desk", icon: "lucide-app-window", onClick: () => (window.location.href = "/desk") },
 		],
 	},

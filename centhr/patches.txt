@@ -7,3 +7,5 @@
 centhr.patches.make_api_logger_errors_readable
 centhr.patches.rename_employees_with_company_abbr
 centhr.patches.v1_0.rebuild_iou_approval_workflow
+centhr.patches.v1_0.remove_forced_employee_naming_series
+centhr.patches.v1_0.set_preferred_contact_email_to_company_email

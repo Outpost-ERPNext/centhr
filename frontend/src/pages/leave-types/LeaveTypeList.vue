@@ -1,5 +1,5 @@
 <template>
-	<PageHeader :crumbs="[{ label: 'Leave Type' }]">
+	<PageHeader :crumbs="[LEAVES_CRUMB, { label: 'Leave Type' }]">
 		<template #actions>
 			<Button
 				v-if="can('Leave Type').create"
@@ -72,6 +72,7 @@ import FilterSelect from "@/components/FilterSelect.vue"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import Pager from "@/components/Pager.vue"
 import { getGroupCounts, useDocList, type Filter } from "@/data/list"
+import { LEAVES_CRUMB } from "@/data/leaves"
 import { can } from "@/data/permissions"
 import { formatNumber } from "@/utils/format"
 import { leaveTypeRules } from "./rules"

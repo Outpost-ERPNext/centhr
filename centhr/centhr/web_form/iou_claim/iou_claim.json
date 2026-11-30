@@ -21,7 +21,7 @@
  "list_columns": [],
  "login_required": 0,
  "max_attachment_size": 0,
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-11-25 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "iou-claim",
@@ -31,9 +31,9 @@
  "show_attachments": 0,
  "show_list": 0,
  "show_sidebar": 0,
- "title": "IOU Claim Settlement",
- "success_message": "Your IOU Claim Application has been submitted for Approval.",
- "introduction_text": "Settle your IOU with the expenses you paid, or claim expenses you paid from your pocket. Attach the invoices stamped by Finance.",
+ "title": "Employee Advance Claim",
+ "success_message": "Your Employee Advance Claim has been submitted for approval.",
+ "introduction_text": "Settle your employee advance with the expenses you paid, or claim expenses you paid from your pocket. Attach the invoices stamped by Finance.",
  "web_form_fields": [
   {
    "allow_read_on_all_link_options": 0,
@@ -88,7 +88,7 @@
    "fieldname": "claim_from_pocket",
    "fieldtype": "Check",
    "label": "Claim Expense from Pocket",
-   "description": "Tick when you paid the expenses yourself and have no IOU to settle."
+   "description": "Tick when you paid the expenses yourself and have no employee advance to settle."
   },
   {
    "allow_read_on_all_link_options": 0,
@@ -101,7 +101,7 @@
    "show_in_filter": 0,
    "fieldname": "iou_html",
    "fieldtype": "HTML",
-   "label": "Linked IOU"
+   "label": "Linked Employee Advance"
   },
   {
    "allow_read_on_all_link_options": 0,

@@ -43,6 +43,16 @@ def get_active_holiday_list(company: str, exclude: str | None = None) -> str | N
 	return frappe.db.get_value("Holiday List", filters, "name")
 
 
+@frappe.whitelist()
+def get_activation_impact(company: str, exclude: str | None = None) -> dict:
+	"""What saving an active list for `company` changes, for the confirmation before save:
+	the list it deactivates and the employees it is applied to (all of the company's, as in apply_active_list)."""
+	return {
+		"current": get_active_holiday_list(company, exclude),
+		"employees": frappe.db.count("Employee", {"company": company}),
+	}
+
+
 def validate_active(doc, method=None):
 	if doc.is_active and not doc.company:
 		frappe.throw(_("Set a Company before you make this holiday list active"))

@@ -400,6 +400,10 @@ class Migrator:
 		elif cint(current) < cint(count):
 			frappe.qb.update(Series).set(Series.current, cint(count)).where(Series.name == prefix).run()
 
+	def get_sync_kwargs(self, name: str) -> dict:
+		"""Arguments of the module-level migrate() that Resync calls."""
+		return {"company": self.company, "name": name}
+
 	def insert_log(self, name: str, result: frappe._dict) -> str:
 		log_fields = result.log_fields or {
 			"request_method": "GET",
@@ -418,7 +422,7 @@ class Migrator:
 				"target_reference": result.local_name if result.status == "Success" else None,
 				"error": result.error or "; ".join(self.notes) or None,
 				"sync_method": self.get_sync_method(),
-				"sync_kwargs": frappe.as_json({"company": self.company, "name": name}),
+				"sync_kwargs": frappe.as_json(self.get_sync_kwargs(name)),
 				**log_fields,
 			}
 		).insert(ignore_permissions=True)

@@ -8,7 +8,7 @@
 				<p class="mt-0.5 text-[13px] text-ch-ink-3">{{ scopeLine }}</p>
 			</div>
 
-			<div class="grid grid-cols-2 overflow-hidden rounded-5 border border-ch-line sm:grid-cols-3 xl:grid-cols-5">
+			<div class="grid grid-cols-2 overflow-hidden rounded-5 border border-ch-line sm:grid-cols-3 xl:grid-cols-6">
 				<RouterLink
 					v-for="tile in tiles"
 					:key="tile.label"
@@ -20,9 +20,34 @@
 						{{ tile.label }}
 						<span class="lucide-arrow-right ml-auto size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
 					</span>
-					<span class="text-[24px] font-semibold tabular-nums text-ch-ink">{{ tile.value ?? "—" }}</span>
-					<span class="truncate text-[12px] text-ch-ink-3">{{ tile.sub }}</span>
+					<span class="truncate text-[24px] font-semibold tabular-nums text-ch-ink" :title="String(tile.value ?? '')">{{ tile.value ?? "—" }}</span>
+					<span class="truncate text-[12px] text-ch-ink-3" :title="tile.sub">{{ tile.sub }}</span>
 				</RouterLink>
+			</div>
+
+			<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+				<HBarChart
+					title="Employees by entity"
+					subtitle="Active"
+					:rows="employeeBars"
+					:loading="employeeBars === null"
+					empty-message="No active employees."
+				/>
+				<HBarChart
+					title="Payroll status by entity"
+					:subtitle="monthLabel"
+					:rows="payrollStatusBars"
+					:legend="PAYROLL_LEGEND"
+					:loading="payrollStatusBars === null"
+					empty-message="No payroll this month."
+				/>
+				<HBarChart
+					title="Payroll cost by entity"
+					:subtitle="`Net pay · ${monthLabel}`"
+					:rows="payrollCostBars"
+					:loading="payrollCostBars === null"
+					empty-message="No salary slips this month."
+				/>
 			</div>
 
 			<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -153,11 +178,12 @@
 import { computed, ref } from "vue"
 import { Avatar } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
+import HBarChart, { type BarRow } from "@/components/HBarChart.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { getCount, getGroupCounts, getList } from "@/data/list"
 import { can } from "@/data/permissions"
 import { isHR, session } from "@/data/session"
-import { formatDateShort, formatNumber, timeAgo, today } from "@/utils/format"
+import { formatCurrency, formatDateShort, formatNumber, timeAgo, today } from "@/utils/format"
 import { ATTENDANCE_CODES, ATTENDANCE_SUMMARY_STATUSES, toneFor, type Tone } from "@/utils/status"
 
 const hour = new Date().getHours()
@@ -179,10 +205,31 @@ const recent = ref<{ doctype: string; name: string; title: string; sub: string; 
 const leaveStatuses = ["Open", "Approved", "Rejected", "Cancelled"]
 const leaveMax = computed(() => Math.max(0, ...Object.values(leaveCounts.value)))
 
+// Payroll widgets cover the salary slips of the current month, drafts included
+const monthStart = `${today().slice(0, 7)}-01`
+const monthEnd = (() => {
+	const [y, m] = monthStart.split("-").map(Number)
+	return new Date(Date.UTC(y!, m!, 0)).toISOString().slice(0, 10)
+})()
+const monthLabel = new Date(`${monthStart}T00:00:00`).toLocaleString(undefined, { month: "long", year: "numeric" })
+const PAYROLL_LEGEND = [
+	{ label: "Submitted", tone: "green" as Tone },
+	{ label: "Draft", tone: "amber" as Tone },
+	{ label: "Withheld", tone: "red" as Tone },
+	{ label: "Not generated", hollow: true },
+]
+
+const pendingLeaveDays = ref<number | null>(null)
+const payrollTotal = ref<{ value: string; sub: string } | null>(null)
+const employeeBars = ref<BarRow[] | null>(null)
+const payrollStatusBars = ref<BarRow[] | null>(null)
+const payrollCostBars = ref<BarRow[] | null>(null)
+
 const tiles = computed(() => [
-	{ label: "Employees", icon: "lucide-users", route: "/employees?status=Active", value: counts.value.employees, sub: "Active employees" },
+	{ label: "Total Employees", icon: "lucide-users", route: "/employees?status=Active", value: counts.value.employees, sub: "Active employees" },
+	{ label: "Payroll this month", icon: "lucide-banknote", route: "/payroll-processing/salary-slips", value: payrollTotal.value?.value, sub: payrollTotal.value?.sub || `Net pay · ${monthLabel}` },
+	{ label: "Pending leave", icon: "lucide-file-text", route: "/leave-applications?status=Open", value: pendingLeaveDays.value === null ? null : `${formatNumber(pendingLeaveDays.value)} d`, sub: `${counts.value.openLeaves ?? 0} open applications` },
 	{ label: "Attendance", icon: "lucide-clock", route: "/attendance", value: counts.value.attendanceToday, sub: "Marked today" },
-	{ label: "Leave Application", icon: "lucide-file-text", route: "/leave-applications?status=Open", value: counts.value.openLeaves, sub: "Open applications" },
 	{ label: "On leave today", icon: "lucide-calendar-days", route: `/leave-applications?status=Approved&date_op=between&date_from=${today()}&date_to=${today()}`, value: counts.value.onLeave, sub: "Approved leave covering today" },
 	{ label: "Leave Allocation", icon: "lucide-calendar-plus", route: "/leave-allocations?state=1", value: counts.value.allocations, sub: "Allocations valid today" },
 ])
@@ -239,6 +286,16 @@ function load() {
 			leaveCounts.value = c
 			counts.value.openLeaves = c.Open || 0
 		})
+		safe(
+			getList<{ days: number }>({
+				doctype: "Leave Application",
+				fields: [{ SUM: "total_leave_days", as: "days" }],
+				filters: [["status", "=", "Open"], ["docstatus", "=", 0]],
+				limit: 1,
+				silent: true,
+			}),
+			[]
+		).then((rows) => (pendingLeaveDays.value = rows[0]?.days || 0))
 		safe(
 			getCount("Leave Application", [["status", "=", "Approved"], ["docstatus", "=", 1], ["from_date", "<=", t], ["to_date", ">=", t]], [], true),
 			null
@@ -307,6 +364,106 @@ function load() {
 	}
 }
 
+/** Employees, payroll status and payroll cost per company (entity) for the charts and the payroll card. */
+async function loadEntityCharts() {
+	const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
+	const canEmployees = can("Employee").read
+	const canSlips = can("Salary Slip").read
+
+	const [employees, slips, companies] = await Promise.all([
+		canEmployees
+			? safe(getGroupCounts("Employee", "company", [["status", "=", "Active"]]), {} as Record<string, number>)
+			: Promise.resolve({} as Record<string, number>),
+		canSlips
+			? safe(
+					getList<{ company: string; status: string; count: number; amount: number }>({
+						doctype: "Salary Slip",
+						fields: ["company", "status", { COUNT: "*", as: "count" }, { SUM: "base_net_pay", as: "amount" }],
+						filters: [["docstatus", "<", 2], ["start_date", "between", [monthStart, monthEnd]]],
+						group_by: "company, status",
+						limit: 0,
+						silent: true,
+					}),
+					[]
+				)
+			: Promise.resolve([]),
+		safe(getList<{ name: string; default_currency: string }>({ doctype: "Company", fields: ["name", "default_currency"], limit: 0, silent: true }), []),
+	])
+	const currencyOf = Object.fromEntries(companies.map((c) => [c.name, c.default_currency]))
+	const byCount = (a: [string, number], b: [string, number]) => b[1] - a[1]
+
+	employeeBars.value = canEmployees
+		? Object.entries(employees)
+				.filter(([company, count]) => company && count)
+				.sort(byCount)
+				.map(([company, count]) => ({
+					label: company,
+					segments: [{ label: "Active", value: count, tone: "blue" as Tone }],
+					route: `/employees?status=Active&company=${encodeURIComponent(company)}`,
+				}))
+		: []
+
+	if (!canSlips) {
+		payrollStatusBars.value = payrollCostBars.value = []
+		payrollTotal.value = { value: "—", sub: "No access to salary slips" }
+		return
+	}
+
+	// Slip counts per status, plus active employees with no slip yet
+	const status: Record<string, Record<string, number>> = {}
+	const amount: Record<string, number> = {}
+	for (const s of slips) {
+		;(status[s.company] ||= {})[s.status] = s.count
+		amount[s.company] = (amount[s.company] || 0) + (s.amount || 0)
+	}
+	const companiesInPayroll = [...new Set([...Object.keys(status), ...Object.keys(employees).filter((c) => employees[c])])]
+	payrollStatusBars.value = companiesInPayroll
+		.map((company) => {
+			const s = status[company] || {}
+			const made = Object.values(s).reduce((sum, n) => sum + n, 0)
+			const notGenerated = Math.max(0, (employees[company] || 0) - made)
+			return {
+				label: company,
+				segments: [
+					{ label: "Submitted", value: s.Submitted || 0, tone: "green" as Tone },
+					{ label: "Draft", value: s.Draft || 0, tone: "amber" as Tone },
+					{ label: "Withheld", value: s.Withheld || 0, tone: "red" as Tone },
+					{ label: "Not generated", value: notGenerated, hollow: true },
+				],
+				display: `${made} / ${made + notGenerated}`,
+				route: `/payroll-processing/salary-slips?company=${encodeURIComponent(company)}`,
+			}
+		})
+		.sort((a, b) => (employees[b.label] || 0) - (employees[a.label] || 0))
+
+	// Companies keep their own currency; a bar is only compared with bars in the same currency
+	payrollCostBars.value = Object.entries(amount)
+		.sort(byCount)
+		.map(([company, value]) => ({
+			label: company,
+			segments: [{ label: "Net pay", value, display: formatCurrency(value, currencyOf[company]), tone: "blue" as Tone }],
+			display: formatCurrency(value, currencyOf[company]),
+			scaleGroup: currencyOf[company],
+			route: `/payroll-processing/salary-slips?company=${encodeURIComponent(company)}`,
+		}))
+
+	const byCurrency: Record<string, number> = {}
+	for (const [company, value] of Object.entries(amount)) {
+		const currency = currencyOf[company] || ""
+		byCurrency[currency] = (byCurrency[currency] || 0) + value
+	}
+	const [main, ...others] = Object.entries(byCurrency).sort(byCount)
+	const slipCount = slips.reduce((sum, s) => sum + s.count, 0)
+	payrollTotal.value = main
+		? {
+				value: formatCurrency(main[1], main[0] || undefined),
+				sub: others.length
+					? `+ ${others.map(([c, v]) => formatCurrency(v, c || undefined)).join(" + ")}`
+					: `${slipCount} slips · ${monthLabel}`,
+			}
+		: { value: formatCurrency(0), sub: `No slips · ${monthLabel}` }
+}
+
 function addRecent(
 	doctype: string,
 	rows: Record<string, any>[],
@@ -328,4 +485,5 @@ function addRecent(
 }
 
 load()
+loadEntityCharts()
 </script>

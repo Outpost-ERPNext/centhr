@@ -24,6 +24,8 @@
 			/>
 		</div>
 
+		<AttendanceCards compact class="mx-5 mb-3" :cards="cards" />
+
 		<!-- Which employees to list: everyone, or those with pending leave (PLA) or pending attendance requests (ARR) -->
 		<div class="flex flex-wrap items-center gap-2 px-5 pb-3">
 			<EmployeeSearch
@@ -191,7 +193,9 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
+import { useRouter } from "vue-router"
 import { Button, Checkbox } from "frappe-ui"
+import AttendanceCards from "@/components/AttendanceCards.vue"
 import EmployeeSearch from "@/components/EmployeeSearch.vue"
 import LinkField from "@/components/fields/LinkField.vue"
 import PayrollCycleNav from "@/components/PayrollCycleNav.vue"
@@ -202,11 +206,13 @@ import { addDays, parseDate, today, weekday } from "@/utils/format"
 import { readStorage, writeStorage } from "@/utils/storage"
 import { getPendingLeaves, type PendingLeave } from "@/data/leave"
 import { getEmployeesWithPending, getPendingRequests, type PendingRequest } from "@/data/attendanceRequest"
+import { buildCards, useAttendanceSummary, type SummaryScope } from "@/data/attendanceSummary"
 import { ATTENDANCE_CODES, ATTENDANCE_SUMMARY_STATUSES, PENDING_LEAVE, PENDING_REQUEST, toneFor } from "@/utils/status"
 
 defineProps<{ canMark: boolean }>()
 defineEmits<{ mark: [employees: string[], range: { from: string; to: string; company: string | null }] }>()
 
+const router = useRouter()
 const todayDate = today()
 
 // Each company has its own payroll period, so the register shows one company at a time
@@ -361,6 +367,70 @@ const pendingCount = computed(() => {
 function chipStyle(status: string) {
 	const tone = toneFor("Attendance", status)
 	return { background: `var(--ch-${tone}-bg)`, color: `var(--ch-${tone}-ink)` }
+}
+
+// Employee counts for the cards, over the whole register (every page) and the payroll period shown
+const exactEmployee = () => (!!employeeId.value && employeeId.value === pickedEmployee.value ? employeeId.value : null)
+const summaryScope = (): SummaryScope => ({
+	company: company.value,
+	department: department.value,
+	employee: exactEmployee(),
+	from: fromDate.value || undefined,
+	to: toDate.value || undefined,
+	filters: async () => {
+		const filters: Filter[] = []
+		if (company.value) filters.push(["company", "=", company.value])
+		if (department.value) filters.push(["department", "=", department.value])
+		if (fromDate.value && toDate.value) filters.push(["attendance_date", "between", [fromDate.value, toDate.value]])
+		if (exactEmployee()) filters.push(["employee", "=", exactEmployee()])
+		else if (employeeId.value) filters.push(["employee", "in", await searchEmployees(employeeId.value)])
+		if (pendingFilter.value) {
+			const names = await getEmployeesWithPending(pendingFilter.value, {
+				from: fromDate.value,
+				to: toDate.value,
+				company: company.value,
+			})
+			filters.push(["employee", "in", names.length ? names : [""]])
+		}
+		return filters
+	},
+})
+const summary = useAttendanceSummary(summaryScope, () =>
+	JSON.stringify([
+		company.value,
+		department.value,
+		employeeId.value,
+		pickedEmployee.value,
+		pendingFilter.value,
+		fromDate.value,
+		toDate.value,
+	])
+)
+const cards = computed(() =>
+	buildCards(summary, summaryScope(), {
+		pending: pendingFilter.value,
+		onAll: () => (pendingFilter.value = ""),
+		onPending: (kind) => (pendingFilter.value = pendingFilter.value === kind ? "" : kind),
+		onHolidays: (target) => router.push(target),
+	})
+)
+
+/** Employees whose name, ID or Employee Number contains the text, as the register's search finds them. */
+async function searchEmployees(text: string) {
+	const like = `%${text}%`
+	const rows = await getList<{ name: string }>({
+		doctype: "Employee",
+		fields: ["name"],
+		filters: company.value ? [["company", "=", company.value]] : [],
+		or_filters: [
+			["employee_name", "like", like],
+			["name", "like", like],
+			["employee_number", "like", like],
+		],
+		limit: 0,
+		silent: true,
+	}).catch(() => [])
+	return rows.length ? rows.map((r) => r.name) : [""]
 }
 
 let requestId = 0

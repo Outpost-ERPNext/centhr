@@ -1,42 +1,65 @@
-// Only one holiday list per company is active; the server deactivates the others on save
+// Only one holiday list per company is active. Saving an active list deactivates the company's other
+// lists and applies it to all its employees (centhr.api.holiday_list.apply_active_list), so the save
+// that makes a list active asks first.
 frappe.ui.form.on("Holiday List", {
-	async is_active(frm) {
+	refresh(frm) {
+		frm._was_active = !frm.is_new() && !!frm.doc.is_active;
+	},
+
+	validate(frm) {
+		if (!frm.doc.is_active || !frm.doc.company || frm._was_active || frm._apply_confirmed) return;
+		frappe.validated = false;
+
+		const company = frm.doc.company;
+		frappe
+			.xcall("centhr.api.holiday_list.get_activation_impact", {
+				company,
+				exclude: frm.is_new() ? null : frm.doc.name,
+			})
+			.then(({ current, employees }) => {
+				const list = (frm.doc.holiday_list_name || frm.doc.name || __("This holiday list")).bold();
+				let message = __("{0} becomes the active holiday list for {1} and is applied to all {2} employees of {1}.", [
+					list,
+					company.bold(),
+					employees,
+				]);
+				if (current) message += " " + __("{0} is deactivated.", [current.bold()]);
+
+				frappe.confirm(message, () => {
+					frm._apply_confirmed = true;
+					frm.save();
+				});
+			});
+	},
+
+	after_save(frm) {
+		frm._apply_confirmed = false;
+	},
+
+	is_active(frm) {
 		// A value set back after Cancel must not ask again
 		if (frm._reverting_active) {
 			frm._reverting_active = false;
 			return;
 		}
-		const active = frm.doc.is_active;
 		const company = frm.doc.company;
-		let message;
 
-		if (active) {
+		if (frm.doc.is_active) {
+			// Making the list active is confirmed when it is saved
 			if (!company) {
 				frm._reverting_active = true;
 				frm.set_value("is_active", 0);
 				frappe.msgprint(__("Set a Company before you make this holiday list active"));
-				return;
 			}
-			const current = await frappe.xcall("centhr.api.holiday_list.get_active_holiday_list", {
-				company,
-				exclude: frm.is_new() ? null : frm.doc.name,
-			});
-			message = current
-				? __("{0} is the active holiday list for {1}. Make this list active instead? {0} is deactivated, and this list is applied to all employees of {1} when you save.", [
-						current.bold(),
-						company.bold(),
-				  ])
-				: __("Make this the active holiday list for {0}? It is applied to all employees of {0} when you save.", [company.bold()]);
-		} else {
-			message = __("{0} will have no active holiday list. Continue?", [(company || __("The company")).bold()]);
+			return;
 		}
 
 		frappe.confirm(
-			message,
+			__("{0} will have no active holiday list. Continue?", [(company || __("The company")).bold()]),
 			() => {},
 			() => {
 				frm._reverting_active = true;
-				frm.set_value("is_active", active ? 0 : 1);
+				frm.set_value("is_active", 1);
 			}
 		);
 	},

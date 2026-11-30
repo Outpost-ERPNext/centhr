@@ -1,12 +1,8 @@
 import frappe
 
-from centhr.customization.employee import set_employee_naming_series
-
 
 def execute():
 	"""Rename employees to {company abbr}-EMP-#####, numbered per company."""
-	set_employee_naming_series()
-
 	for company, abbr in frappe.get_all("Company", fields=["name", "abbr"], as_list=True):
 		prefix = f"{abbr}-EMP-"
 		employees = frappe.get_all(

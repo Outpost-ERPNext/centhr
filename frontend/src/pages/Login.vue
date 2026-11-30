@@ -8,6 +8,23 @@
 			<span class="size-4" :class="dark ? 'lucide-sun' : 'lucide-moon'" />
 		</button>
 
+		<nav class="mb-4 w-full max-w-[380px]" aria-labelledby="guest-forms-heading">
+			<h2 id="guest-forms-heading" class="mb-2 px-1 text-[12px] font-medium text-ch-ink-3">
+				Employee forms · no sign-in needed
+			</h2>
+			<div class="grid grid-cols-2 gap-2">
+				<a
+					v-for="form in guestForms"
+					:key="form.route"
+					:href="`/${form.route}/new`"
+					class="flex items-center gap-2 rounded-4 bg-ch-surface px-3 py-2.5 text-[13px] font-medium shadow-ch-card hover:bg-ch-subtle"
+				>
+					<span class="size-4 shrink-0 text-ch-ink-3" :class="form.icon" />
+					<span class="leading-tight">{{ form.label }}</span>
+				</a>
+			</div>
+		</nav>
+
 		<div class="w-full max-w-[380px] rounded-6 bg-ch-surface p-6 shadow-ch-card sm:p-8">
 			<div class="mb-6 flex flex-col items-center gap-3 text-center">
 				<span
@@ -117,6 +134,14 @@ const loading = ref(false)
 const error = ref("")
 const resetSent = ref(false)
 const expired = computed(() => route.query.expired === "1")
+
+// Public web forms (login_required off); they verify the employee by an email code instead
+const guestForms = [
+	{ route: "attendance", label: "Attendance", icon: "lucide-fingerprint" },
+	{ route: "leave-application", label: "Leave Application", icon: "lucide-calendar-plus" },
+	{ route: "iou-application", label: "Employee Advance", icon: "lucide-hand-coins" },
+	{ route: "iou-claim", label: "Employee Advance Claim", icon: "lucide-receipt" },
+]
 
 document.title = "Sign in · CentHR"
 

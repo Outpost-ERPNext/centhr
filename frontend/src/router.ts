@@ -2,7 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router"
 import { isLoggedIn, loadUser } from "@/data/session"
 import { loadPermissions } from "@/data/permissions"
 
-export const APP_DOCTYPES = ["Employee", "Leave Application", "Leave Allocation", "Leave Type", "Attendance", "Attendance Request", "Employee Checkin", "Shift Type", "Shift Assignment", "Shift Assignment Tool", "Holiday List", "Department", "Employee Grade", "Designation", "Cost Center", "Channel", "Employment Type", "Gender", "Salary Structure Assignment", "Payroll Entry", "Salary Slip", "Salary Component", "Salary Structure", "Bulk Salary Structure Assignment", "Employee Advance", "Expense Claim", "IOU and Loans", "PMS Settings", "PMS Question", "PMS Question Trait", "KPI UOM", "KPI Template", "KPI Result", "PMS Employee Relationship", "PMS 360 Degree", "PMS Questionnaire", "PMS Form Allocation", "PMS Score Sheet"]
+export const APP_DOCTYPES = ["Employee", "Leave Application", "Leave Allocation", "Leave Type", "Leave Policy", "Leave Policy Assignment", "Leave Period", "Attendance", "Attendance Request", "Employee Checkin", "Shift Type", "Shift Assignment", "Shift Assignment Tool", "Holiday List", "Department", "Employee Grade", "Designation", "Cost Center", "Channel", "Employment Type", "Gender", "Salary Structure Assignment", "Payroll Entry", "Salary Slip", "Salary Component", "Salary Structure", "Bulk Salary Structure Assignment", "Employee Advance", "Expense Claim", "IOU and Loans", "PMS Settings", "PMS Question", "PMS Question Trait", "KPI UOM", "KPI Template", "KPI Result", "PMS Employee Relationship", "PMS 360 Degree", "PMS Questionnaire", "PMS Form Allocation", "PMS Score Sheet"]
 
 /** List, new and detail routes for one DocType page set. */
 function docRoutes(path: string, name: string, list: () => Promise<any>, detail: () => Promise<any>) {
@@ -30,7 +30,10 @@ const routes: RouteRecordRaw[] = [
 		component: () => import("@/components/layout/AppLayout.vue"),
 		children: [
 			{ path: "", name: "Dashboard", component: () => import("@/pages/Dashboard.vue") },
+			{ path: "notifications", name: "Notifications", component: () => import("@/pages/notifications/Notifications.vue") },
+			{ path: "website", name: "Website", component: () => import("@/pages/website/Website.vue") },
 			{ path: "org-master", name: "OrgMaster", component: () => import("@/pages/org-master/OrgMaster.vue") },
+			{ path: "leaves", name: "Leaves", component: () => import("@/pages/leaves/Leaves.vue") },
 			...docRoutes(
 				"employees",
 				"Employee",
@@ -54,6 +57,24 @@ const routes: RouteRecordRaw[] = [
 				"LeaveType",
 				() => import("@/pages/leave-types/LeaveTypeList.vue"),
 				() => import("@/pages/leave-types/LeaveTypeDetail.vue")
+			),
+			...docRoutes(
+				"leave-periods",
+				"LeavePeriod",
+				() => import("@/pages/leave-periods/LeavePeriodList.vue"),
+				() => import("@/pages/leave-periods/LeavePeriodDetail.vue")
+			),
+			...docRoutes(
+				"leave-policies",
+				"LeavePolicy",
+				() => import("@/pages/leave-policies/LeavePolicyList.vue"),
+				() => import("@/pages/leave-policies/LeavePolicyDetail.vue")
+			),
+			...docRoutes(
+				"leave-policy-assignments",
+				"LeavePolicyAssignment",
+				() => import("@/pages/leave-policy-assignments/LeavePolicyAssignmentList.vue"),
+				() => import("@/pages/leave-policy-assignments/LeavePolicyAssignmentDetail.vue")
 			),
 			...docRoutes(
 				"attendance",

@@ -7,77 +7,17 @@ from frappe.model.document import Document
 from frappe.utils import now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
-from centhr.api.migrate.account import AccountMigrator
-from centhr.api.migrate.additional_salary import AdditionalSalaryMigrator
-from centhr.api.migrate.attendance import AttendanceMigrator
 from centhr.api.migrate.base import get_error_message
 from centhr.api.migrate.client import MigrationError
-from centhr.api.migrate.cost_center import CostCenterMigrator
-from centhr.api.migrate.employee import EmployeeMigrator
-from centhr.api.migrate.employee_advance import EmployeeAdvanceMigrator
-from centhr.api.migrate.expense_claim import ExpenseClaimMigrator
-from centhr.api.migrate.kpi_result import KpiResultMigrator
-from centhr.api.migrate.kpi_template import KpiTemplateMigrator
-from centhr.api.migrate.kpi_uom import KpiUomMigrator
-from centhr.api.migrate.leave_allocation import LeaveAllocationMigrator
-from centhr.api.migrate.leave_application import LeaveApplicationMigrator
-from centhr.api.migrate.leave_policy import LeavePolicyMigrator
-from centhr.api.migrate.leave_policy_assignment import LeavePolicyAssignmentMigrator
-from centhr.api.migrate.leave_type import LeaveTypeMigrator
-from centhr.api.migrate.payment_entry import PaymentEntryMigrator
-from centhr.api.migrate.payroll_entry import PayrollEntryMigrator
-from centhr.api.migrate.pms_360_degree import Pms360DegreeMigrator
-from centhr.api.migrate.pms_employee_relationship import PmsEmployeeRelationshipMigrator
-from centhr.api.migrate.pms_form_allocation import PmsFormAllocationMigrator
-from centhr.api.migrate.pms_question import PmsQuestionMigrator
-from centhr.api.migrate.pms_question_form import PmsQuestionFormMigrator
-from centhr.api.migrate.pms_question_trait import PmsQuestionTraitMigrator
-from centhr.api.migrate.pms_questionnaire import PmsQuestionnaireMigrator
-from centhr.api.migrate.pms_score_sheet import PmsScoreSheetMigrator
-from centhr.api.migrate.pms_settings import PmsSettingsMigrator
-from centhr.api.migrate.salary_component import SalaryComponentMigrator
-from centhr.api.migrate.salary_slip import SalarySlipMigrator
-from centhr.api.migrate.salary_structure import SalaryStructureMigrator
-from centhr.api.migrate.salary_structure_assignment import SalaryStructureAssignmentMigrator
+# MIGRATORS is imported for callers that read it from here
+from centhr.api.migrate.registry import MIGRATORS, get_migrator, get_section_doctype  # noqa: F401
+from centhr.api.migrate.registry import get_sections as get_section_configs
 
 TOOL = "Centhr Data Migration Tool"
 DATA_LOG = "Centhr Data Log"
 RUN_JOB = "centhr.centhr.doctype.centhr_data_migration_tool.centhr_data_migration_tool.run_migration"
 PROGRESS_EVENT = "centhr_migration_progress"
 STOPPED_EVENT = "centhr_migration_stopped"
-MIGRATORS = {
-	"account": AccountMigrator,
-	"cost_center": CostCenterMigrator,
-	"salary_component": SalaryComponentMigrator,
-	"salary_structure": SalaryStructureMigrator,
-	"employee": EmployeeMigrator,
-	"leave_type": LeaveTypeMigrator,
-	"leave_policy": LeavePolicyMigrator,
-	"leave_policy_assignment": LeavePolicyAssignmentMigrator,
-	"leave_allocation": LeaveAllocationMigrator,
-	"leave_application": LeaveApplicationMigrator,
-	"attendance": AttendanceMigrator,
-	"salary_structure_assignment": SalaryStructureAssignmentMigrator,
-	"additional_salary": AdditionalSalaryMigrator,
-	"salary_slip": SalarySlipMigrator,
-	"payroll_entry": PayrollEntryMigrator,
-	"employee_advance": EmployeeAdvanceMigrator,
-	"payment_entry": PaymentEntryMigrator,
-	"expense_claim": ExpenseClaimMigrator,
-	# PMS, in the order its records depend on each other
-	"kpi_uom": KpiUomMigrator,
-	"pms_question_trait": PmsQuestionTraitMigrator,
-	"pms_question": PmsQuestionMigrator,
-	"pms_settings": PmsSettingsMigrator,
-	"pms_employee_relationship": PmsEmployeeRelationshipMigrator,
-	"kpi_template": KpiTemplateMigrator,
-	"kpi_result": KpiResultMigrator,
-	"pms_360_degree": Pms360DegreeMigrator,
-	"pms_questionnaire": PmsQuestionnaireMigrator,
-	"pms_form_allocation": PmsFormAllocationMigrator,
-	"pms_question_form": PmsQuestionFormMigrator,
-	"pms_score_sheet": PmsScoreSheetMigrator,
-}
 
 
 class CenthrDataMigrationTool(Document):
@@ -86,8 +26,8 @@ class CenthrDataMigrationTool(Document):
 
 @frappe.whitelist()
 def get_records(section: str, company: str, filters: str | dict | None = None) -> dict:
-	migrator_class = get_migrator_class(section, company)
-	migrator = migrator_class(company)
+	check_section(section, company)
+	migrator = get_migrator(section, company)
 
 	try:
 		records = migrator.fetch(frappe.parse_json(filters or {}))
@@ -107,8 +47,8 @@ def get_records(section: str, company: str, filters: str | dict | None = None) -
 
 @frappe.whitelist()
 def migrate_records(section: str, company: str, names: str | list) -> int:
-	migrator_class = get_migrator_class(section, company)
-	frappe.has_permission(migrator_class.doctype, "create", throw=True)
+	doctype = check_section(section, company)
+	frappe.has_permission(doctype, "create", throw=True)
 
 	names = frappe.parse_json(names) if isinstance(names, str) else names
 	if not names:
@@ -124,7 +64,7 @@ def migrate_records(section: str, company: str, names: str | list) -> int:
 	data_log = frappe.get_doc(
 		{
 			"doctype": DATA_LOG,
-			"reference_doctype": migrator_class.doctype,
+			"reference_doctype": doctype,
 			"section": section,
 			"company": company,
 			"total_records": len(names),
@@ -151,7 +91,7 @@ def migrate_records(section: str, company: str, names: str | list) -> int:
 
 @frappe.whitelist()
 def stop_migration(section: str, company: str) -> None:
-	get_migrator_class(section, company)
+	check_section(section, company)
 	job_id = get_job_id(section, company)
 	if not is_job_enqueued(job_id):
 		frappe.throw(_("No migration of these records is running"), title=_("Not Running"))
@@ -195,7 +135,7 @@ def run_migration(section: str, company: str, names: list[str], data_log: str) -
 
 def migrate_each(section: str, company: str, names: list[str], data_log, stop_key: str) -> bool:
 	"""Migrate the records one by one. Return False when a stop was requested before the last one."""
-	migrator = MIGRATORS[section](company)
+	migrator = get_migrator(section, company)
 
 	for index, name in enumerate(names, start=1):
 		if frappe.cache.get_value(stop_key, expires=True, use_local_cache=False):
@@ -249,14 +189,21 @@ def get_stop_key(job_id: str) -> str:
 	return f"{job_id}::stop"
 
 
-def get_migrator_class(section: str, company: str):
+def check_section(section: str, company: str) -> str:
+	"""Check access to the tool and the company, and return the DocType of an enabled section."""
 	frappe.has_permission(TOOL, "write", throw=True)
-	if section not in MIGRATORS:
-		frappe.throw(_("Unknown section {0}").format(section))
+	doctype = get_section_doctype(section)
 	if not company:
 		frappe.throw(_("Select a Company"))
 	frappe.has_permission("Company", "read", doc=company, throw=True)
-	return MIGRATORS[section]
+	return doctype
+
+
+@frappe.whitelist()
+def get_sections() -> list[dict]:
+	"""The sections in CentHr Settings > Migration order, for the tool's script."""
+	frappe.has_permission(TOOL, "read", throw=True)
+	return get_section_configs()
 
 
 def log_fetch_failure(migrator, error: MigrationError) -> None:

@@ -28,6 +28,46 @@ def get_holidays_for_employees(employees: list[str] | str, from_date: str, to_da
 
 
 @frappe.whitelist()
+def get_holiday_summary(
+	from_date: str, to_date: str, company: str | None = None, employee: str | None = None
+) -> dict | None:
+	"""Holidays and weekly offs between the dates, for the Holidays card of the attendance view.
+	An employee's come from their own holiday list; otherwise the company's active holiday list.
+	None when there is neither, or the user cannot read it."""
+	if getdate(from_date) > getdate(to_date):
+		return None
+	if employee:
+		if not frappe.has_permission("Employee", "read", employee):
+			return None
+		holidays = get_holidays_for_employee(employee, from_date, to_date, raise_exception=False)
+		holiday_list = holidays[0].parent if holidays else None
+	elif company:
+		holiday_list = frappe.db.get_value("Holiday List", {"company": company, "is_active": 1}, "name") or (
+			frappe.get_cached_value("Company", company, "default_holiday_list")
+		)
+		if not holiday_list or not frappe.has_permission("Holiday List", "read", holiday_list):
+			return None
+		holidays = frappe.get_all(
+			"Holiday",
+			filters={
+				"parent": holiday_list,
+				"parenttype": "Holiday List",
+				"holiday_date": ["between", [from_date, to_date]],
+			},
+			fields=["holiday_date", "weekly_off"],
+		)
+	else:
+		return None
+
+	weekly_offs = sum(1 for h in holidays if h.weekly_off)
+	return {
+		"holiday_list": holiday_list,
+		"holidays": len(holidays) - weekly_offs,
+		"weekly_offs": weekly_offs,
+	}
+
+
+@frappe.whitelist()
 def get_payroll_cycle(company: str, date: str) -> dict | None:
 	"""The company's payroll period dates around `date`, so attendance views follow its pay cycle.
 

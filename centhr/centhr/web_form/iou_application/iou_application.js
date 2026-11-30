@@ -17,7 +17,17 @@ frappe.ready(function () {
 			.then((r) => web_form.fields_dict.employee.set_data(r.message));
 	}
 
+	function set_employee_name() {
+		// Guests cannot read Employee, so take the name from the option label "Name (ID)"
+		const employee = web_form.get_value("employee");
+		const option = (web_form.fields_dict.employee.get_data() || []).find((o) => o.value === employee);
+		const suffix = ` (${employee})`;
+		const label = option ? option.label : "";
+		web_form.set_value("employee_name", label.endsWith(suffix) ? label.slice(0, -suffix.length) : label);
+	}
+
 	function load_status() {
+		set_employee_name();
 		const employee = web_form.get_value("employee");
 		blocked = null;
 		show_status("");
@@ -29,11 +39,11 @@ frappe.ready(function () {
 			if (status.bank_ac_no && !web_form.get_value("bank_ac_no")) web_form.set_value("bank_ac_no", status.bank_ac_no);
 
 			if (status.pending_iou) {
-				blocked = __("Your IOU application {0} is still pending approval. You can apply for a new IOU once it is approved or rejected.", [status.pending_iou]);
+				blocked = __("Your employee advance application {0} is still pending approval. You can apply for a new advance once it is approved or rejected.", [status.pending_iou]);
 			} else if (status.open_iou) {
-				blocked = __("You have not settled IOU {0}. Settle it with an IOU claim before you apply for a new IOU.", [status.open_iou]);
+				blocked = __("You have not settled employee advance {0}. Settle it with an Employee Advance Claim before you apply for a new advance.", [status.open_iou]);
 			}
-			show_status(blocked || __("No outstanding IOU."), Boolean(blocked));
+			show_status(blocked || __("No outstanding employee advance."), Boolean(blocked));
 		});
 	}
 
@@ -54,7 +64,7 @@ frappe.ready(function () {
 			return false;
 		}
 		if (!web_form.get_value("iou_declaration")) {
-			frappe.msgprint(__("Tick the declaration to apply for the IOU."), __("Declaration Required"));
+			frappe.msgprint(__("Tick the declaration to apply for the employee advance."), __("Declaration Required"));
 			return false;
 		}
 		return true;

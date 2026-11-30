@@ -27,8 +27,8 @@ frappe.ready(function () {
 			iou = r.message && r.message.name ? r.message : null;
 			if (!iou && !web_form.get_value("claim_from_pocket")) {
 				frappe.msgprint(
-					__("You have no open IOU to settle. Tick 'Claim Expense from Pocket' to claim expenses you paid yourself."),
-					__("No Open IOU")
+					__("You have no open employee advance to settle. Tick 'Claim Expense from Pocket' to claim expenses you paid yourself."),
+					__("No Open Employee Advance")
 				);
 			}
 			render();
@@ -49,7 +49,7 @@ frappe.ready(function () {
 		const linked = !from_pocket && iou;
 		web_form.fields_dict.iou_html.$wrapper.html(
 			linked
-				? `<p class="small">${__("Linked IOU")}: <b>${frappe.utils.escape_html(iou.name)}</b> &middot; ${__("Outstanding")}: <b>${money(iou.outstanding_amount)}</b>${iou.due_date ? ` &middot; ${__("Due")}: ${frappe.datetime.str_to_user(iou.due_date)}` : ""}</p>`
+				? `<p class="small">${__("Linked Employee Advance")}: <b>${frappe.utils.escape_html(iou.name)}</b> &middot; ${__("Outstanding")}: <b>${money(iou.outstanding_amount)}</b>${iou.due_date ? ` &middot; ${__("Due")}: ${frappe.datetime.str_to_user(iou.due_date)}` : ""}</p>`
 				: ""
 		);
 
@@ -57,15 +57,15 @@ frappe.ready(function () {
 		const outstanding = linked ? flt(iou.outstanding_amount) : 0;
 		const pocket = Math.max(claimed - outstanding, 0);
 		web_form.fields_dict.totals_html.$wrapper.html(
-			`<p class="small">${__("Total Amount")}: <b>${money(claimed)}</b>${linked ? ` &middot; ${__("Settled from IOU")}: <b>${money(Math.min(claimed, outstanding))}</b>` : ""} &middot; ${__("Amount from Pocket")}: <b>${money(pocket)}</b></p>`
+			`<p class="small">${__("Total Amount")}: <b>${money(claimed)}</b>${linked ? ` &middot; ${__("Settled from Advance")}: <b>${money(Math.min(claimed, outstanding))}</b>` : ""} &middot; ${__("Amount from Pocket")}: <b>${money(pocket)}</b></p>`
 		);
 	}
 
 	web_form.validate = () => {
 		if (!web_form.get_value("claim_from_pocket") && !iou) {
 			frappe.msgprint(
-				__("You have no open IOU to settle. Tick 'Claim Expense from Pocket' to claim expenses you paid yourself."),
-				__("No Open IOU")
+				__("You have no open employee advance to settle. Tick 'Claim Expense from Pocket' to claim expenses you paid yourself."),
+				__("No Open Employee Advance")
 			);
 			return false;
 		}

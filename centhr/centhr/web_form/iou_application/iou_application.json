@@ -21,7 +21,7 @@
  "list_columns": [],
  "login_required": 0,
  "max_attachment_size": 0,
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-11-25 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "iou-application",
@@ -31,9 +31,9 @@
  "show_attachments": 0,
  "show_list": 0,
  "show_sidebar": 0,
- "title": "IOU Application",
- "success_message": "Your IOU Application has been submitted for approval.",
- "introduction_text": "Apply for an IOU (cash advance) for business expenses. Your HOD and Finance approve it before it is paid.",
+ "title": "Employee Advance Application",
+ "success_message": "Your Employee Advance Application has been submitted for approval.",
+ "introduction_text": "Apply for an employee advance (cash advance) for business expenses. Your HOD and Finance approve it before it is paid.",
  "web_form_fields": [
   {
    "allow_read_on_all_link_options": 0,
@@ -100,7 +100,7 @@
    "show_in_filter": 0,
    "fieldname": "advance_amount",
    "fieldtype": "Currency",
-   "label": "IOU Amount"
+   "label": "Advance Amount"
   },
   {
    "allow_read_on_all_link_options": 0,
@@ -142,7 +142,7 @@
    "show_in_filter": 0,
    "fieldname": "purpose",
    "fieldtype": "Small Text",
-   "label": "Purpose of the IOU"
+   "label": "Purpose of the Advance"
   },
   {
    "allow_read_on_all_link_options": 0,
@@ -181,7 +181,7 @@
    "show_in_filter": 0,
    "fieldname": "iou_declaration",
    "fieldtype": "Check",
-   "label": "I hereby declare that I am applying for an IOU. Any amount outstanding after the due date on this IOU will be deducted from my payroll."
+   "label": "I declare that I am applying for an employee advance. Any amount outstanding after its due date will be deducted from my payroll."
   }
  ]
 }

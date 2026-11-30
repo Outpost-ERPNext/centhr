@@ -1,6 +1,7 @@
 frappe.ready(function () {
 	const web_form = frappe.web_form;
 	const EMPLOYEES_METHOD = "centhr.centhr.web_form.leave_application.leave_application.get_employees";
+	const EMPLOYEE_DETAILS_METHOD = "centhr.centhr.web_form.attendance.attendance.get_employee_details";
 	const REASONS = ["Work From Home", "On Duty"];
 	const MAX_DAYS = 31;
 
@@ -18,14 +19,12 @@ frappe.ready(function () {
 		</div>
 	`).appendTo(web_form.fields_dict.regularization_html.$wrapper.empty());
 
-	const $confirmation = $(`
-		<div class="form-group">
-			<label class="control-label reqd">${__("Employee Code Confirmation")}</label>
-			<input type="text" class="form-control confirmation-input" autocomplete="off">
-		</div>
-	`).appendTo(web_form.fields_dict.confirmation_html.$wrapper.empty());
-
 	const $request_dates = web_form.fields_dict.request_dates_html.$wrapper.empty();
+
+	// Shown only: Attendance Request has no Reports To field, and HRMS fills Department from the employee
+	const $department = web_form.fields_dict.department_html.$wrapper;
+	const $line_manager = web_form.fields_dict.line_manager_html.$wrapper;
+	show_employee_details({});
 
 	// The page lists every employee; narrow them to the company
 	set_employee_options([]);
@@ -52,7 +51,31 @@ frappe.ready(function () {
 		const option = web_form.fields_dict.employee.get_data().find((o) => o.value === employee);
 		const name = option ? option.label.replace(new RegExp(` \\(${escape_regex(employee)}\\)$`), "") : "";
 		web_form.set_value("employee_name", name);
-		$confirmation.find(".confirmation-input").val("");
+		set_employee_details(employee);
+	}
+
+	function set_employee_details(employee) {
+		show_employee_details({});
+		if (!employee) return;
+
+		frappe.call({ method: EMPLOYEE_DETAILS_METHOD, args: { employee } }).then((r) => {
+			// Skip a late answer for an employee that is no longer selected
+			if (web_form.get_value("employee") === employee) show_employee_details(r.message || {});
+		});
+	}
+
+	function show_employee_details({ department, line_manager }) {
+		render_read_only($department, __("Department"), department);
+		render_read_only($line_manager, __("Line Manager"), line_manager);
+	}
+
+	function render_read_only($wrapper, label, value) {
+		$wrapper.html(`
+			<div class="form-group">
+				<label class="control-label">${label}</label>
+				<div class="like-disabled-input">${frappe.utils.escape_html(value || "") || "&nbsp;"}</div>
+			</div>
+		`);
 	}
 
 	function escape_regex(text) {
@@ -142,15 +165,8 @@ frappe.ready(function () {
 	});
 
 	web_form.validate = () => {
-		const employee = web_form.get_value("employee");
-		const confirmation = ($confirmation.find(".confirmation-input").val() || "").trim();
-
 		if (!$regularization.find(".regularization-check").is(":checked")) {
 			frappe.msgprint(__("Tick Attendance Regularization Request to submit."));
-			return false;
-		}
-		if (employee && confirmation !== employee) {
-			frappe.msgprint(__("Employee Code Confirmation does not match the selected employee."));
 			return false;
 		}
 		if (!rows.length) {
@@ -163,7 +179,6 @@ frappe.ready(function () {
 		}
 
 		// Sent with the form data; the server makes one Attendance Request per row
-		web_form.doc.employee_code_confirmation = confirmation;
 		web_form.doc.request_dates = rows.map(({ request_date, reason, explanation }) => ({
 			request_date,
 			reason,

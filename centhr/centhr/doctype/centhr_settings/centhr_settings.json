@@ -20,7 +20,9 @@
   "iou_payroll_day",
   "iou_escalation_hours",
   "iou_proxy_section",
-  "iou_proxies"
+  "iou_proxies",
+  "migration_tab",
+  "migration_doctypes"
  ],
  "fields": [
   {
@@ -126,13 +128,25 @@
    "label": "Proxies",
    "options": "IOU Proxy",
    "description": "A proxy can approve, reject and modify in place of the approver, and is notified when the approver has not acted in time."
+  },
+  {
+   "fieldname": "migration_tab",
+   "fieldtype": "Tab Break",
+   "label": "Migration"
+  },
+  {
+   "fieldname": "migration_doctypes",
+   "fieldtype": "Table",
+   "label": "Migrated DocTypes",
+   "options": "CentHR Migration DocType",
+   "description": "The sections of the Centhr Data Migration Tool, in the order records are migrated. Add a DocType to give it its own tab in the tool; untick Enabled to hide a section."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-11-27 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "CentHr Settings",

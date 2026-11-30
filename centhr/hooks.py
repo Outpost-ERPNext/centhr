@@ -123,6 +123,7 @@ after_migrate = [
 	"centhr.customization.employee_advance_workflow.setup_employee_advance_approval",
 	"centhr.iou.setup.setup_iou",
 	"centhr.customization.holiday_list.create_custom_fields",
+	"centhr.api.migrate.registry.ensure_standard_rows",
 ]
 
 # Uninstallation
@@ -197,6 +198,8 @@ after_uninstall = [
 doctype_js = {"Employee": "public/js/employee.js", "Holiday List": "public/js/holiday_list.js"}
 
 doc_events = {
+	# Tells requesters when a workflow approves or rejects their document (CentHR Notifications page)
+	"*": {"on_change": "centhr.api.notifications.notify_workflow_change"},
 	"Holiday List": {
 		"validate": "centhr.api.holiday_list.validate_active",
 		"on_update": "centhr.api.holiday_list.apply_active_list",
@@ -204,6 +207,7 @@ doc_events = {
 	"Employee": {
 		"validate": [
 			"centhr.customization.employee.validate_cross_company",
+			"centhr.customization.employee.enforce_preferred_contact_email",
 			"centhr.customization.payroll.validate_line_manager",
 			"centhr.api.holiday_list.set_employee_holiday_list",
 		],
