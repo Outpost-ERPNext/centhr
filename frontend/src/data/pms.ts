@@ -1,62 +1,104 @@
-import { api } from "@/data/api"
+import { api, downloadFile } from "@/data/api"
 import { getList } from "@/data/list"
 import { toISODate } from "@/utils/format"
-import type { Tone } from "@/utils/status"
 
 const METHOD = "centhr.pms.api"
 
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-/** The month every KPI page works on; company and department narrow it. */
-export interface KpiScope {
-	fiscalYear: string
-	month: string
+/** What a PMS dashboard is filtered by. Empty means all; `quarter` applies in the Quarterly view. */
+export interface DashboardFilters {
 	company: string
 	department: string
+	designation: string
+	employee: string
+	fiscalYear: string
+	view: "Monthly" | "Quarterly"
+	month: string
+	quarter: string
 }
 
-export interface KpiResultSummary {
-	name: string
-	docstatus: number
-	overall_score: number
-	remark: string | null
+export interface FilterOptions {
+	designations: string[]
+	employees: { label: string; value: string }[]
 }
 
-/** One employee's KPI Template of the month, with the KPI Result made from it. */
+const scopeOf = (filters: DashboardFilters) => ({
+	fiscal_year: filters.fiscalYear,
+	company: filters.company || undefined,
+	department: filters.department || undefined,
+	designation: filters.designation || undefined,
+	employee: filters.employee || undefined,
+})
+
+export const getPmsFilterOptions = (filters: DashboardFilters) =>
+	api<FilterOptions>(
+		`${METHOD}.get_pms_filter_options`,
+		{ company: filters.company || undefined, department: filters.department || undefined, designation: filters.designation || undefined },
+		{ silent: true }
+	).catch(() => ({ designations: [], employees: [] }))
+
+/** An employee on the KPI Dashboard, with their KPI Result of the month. */
 export interface KpiRow {
-	name: string
 	employee: string
 	employee_name: string
-	company: string
 	department: string | null
 	designation: string | null
-	reviewer: string | null
-	docstatus: number
-	result: KpiResultSummary | null
+	kpi_submitted: boolean
+	/** Set once the result is submitted. */
+	overall_score: number | null
+	remark: string | null
+	/** The month's result, draft or submitted; null before the template is submitted. */
+	kpi_result_name: string | null
+	kpi_modified: string | null
+	kpi_template: string | null
 }
 
-export type KpiStage = "template" | "fill" | "done"
-
-/** Where an employee's month stands: template not submitted yet, result to fill in, or result submitted. */
-export function kpiStage(row: KpiRow): KpiStage {
-	if (!row.result) return "template"
-	return row.result.docstatus === 1 ? "done" : "fill"
+export interface KpiOverview {
+	rows: KpiRow[]
+	summary: {
+		total_employees: number
+		kpi_submitted: number
+		pending_reviews: number
+		avg_score: number | null
+		/** Against the month before; null when either month has no score. */
+		avg_score_delta: number | null
+	}
+	distribution: Record<"excellent" | "good" | "average" | "needs_improvement", number>
+	/** Oldest first, ending with the chosen month. */
+	trend: { label: string; avg_score: number | null; submitted_count: number }[]
 }
 
-export const KPI_STAGES: Record<KpiStage, { label: string; tone: Tone }> = {
-	template: { label: "Template in draft", tone: "gray" },
-	fill: { label: "Result to fill in", tone: "amber" },
-	done: { label: "Result submitted", tone: "green" },
+export const getKpiOverview = (filters: DashboardFilters, trendMonths: number) =>
+	api<KpiOverview>(`${METHOD}.get_kpi_overview`, { ...scopeOf(filters), month: filters.month, trend_months: trendMonths })
+
+export const exportKpiOverview = (filters: DashboardFilters, fileType: string) =>
+	downloadFile(`${METHOD}.export_kpi_overview`, { ...scopeOf(filters), month: filters.month, file_type: fileType })
+
+/** The month or the quarter the Overall Score Dashboard shows, as the server takes it. */
+const periodOf = (filters: DashboardFilters) =>
+	filters.view === "Quarterly" ? { quarter: filters.quarter } : { month: filters.month }
+
+export interface OverallScoreRow {
+	sl_no: number
+	employee: string
+	employee_name: string
+	department: string | null
+	designation: string | null
+	kpi_score: number | null
+	/** The 360 score, from the reviews that are in. */
+	review_score: number | null
+	reviews_done: number
+	reviews_total: number
+	overall_score: number | null
+	overall_remark: string | null
 }
 
-export function getKpiDashboard(scope: KpiScope) {
-	return api<KpiRow[]>(`${METHOD}.get_kpi_dashboard`, {
-		fiscal_year: scope.fiscalYear,
-		month: scope.month,
-		company: scope.company || undefined,
-		department: scope.department || undefined,
-	})
-}
+export const getOverallScoreRows = (filters: DashboardFilters) =>
+	api<OverallScoreRow[]>(`${METHOD}.get_overall_scores`, { ...scopeOf(filters), ...periodOf(filters) })
+
+export const exportOverallScores = (filters: DashboardFilters, fileType: string) =>
+	downloadFile(`${METHOD}.export_overall_scores`, { ...scopeOf(filters), ...periodOf(filters), file_type: fileType })
 
 export function createKpiTemplates(args: {
 	fiscal_year: string
@@ -98,6 +140,23 @@ export async function getCurrentFiscalYear(): Promise<string> {
 
 export function currentMonth(): string {
 	return MONTHS[new Date().getMonth()]
+}
+
+/** Where a PMS dashboard opens: everyone, in the newest month that has KPI Templates. That is the
+ * current month in normal use, and an earlier one on a site whose KPI history was migrated. */
+export async function getDefaultFilters(): Promise<DashboardFilters> {
+	const latest = await getLatestKpiMonth()
+	const month = latest?.month || currentMonth()
+	return {
+		company: "",
+		department: "",
+		designation: "",
+		employee: "",
+		fiscalYear: latest?.fiscal_year || (await getCurrentFiscalYear()),
+		view: "Monthly",
+		month,
+		quarter: `Q${Math.floor(MONTHS.indexOf(month) / 3) + 1}`,
+	}
 }
 
 export interface PeerMappingStats {

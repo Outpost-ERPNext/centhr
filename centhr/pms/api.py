@@ -3,21 +3,10 @@
 import frappe
 from frappe import _
 
-from centhr.pms import kpi, peers, permissions, review, reviewer, score_sheet
+from centhr.pms import employees, export, kpi, peers, permissions, review, reviewer, score_sheet
+from centhr.pms.kpi_dashboard import KpiOverview
 from centhr.pms.overall import OverallScores
 from centhr.pms.period import KpiMonth
-
-TEMPLATE_FIELDS = [
-	"name",
-	"employee",
-	"employee_name",
-	"company",
-	"department",
-	"designation",
-	"reviewer",
-	"docstatus",
-]
-RESULT_FIELDS = ["name", "employee", "kpi_template", "docstatus", "overall_score", "remark"]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -52,34 +41,66 @@ def get_latest_kpi_month() -> dict | None:
 
 
 @frappe.whitelist()
-def get_kpi_dashboard(
-	fiscal_year: str, month: str, company: str | None = None, department: str | None = None
-) -> list[dict]:
-	"""The month's KPI Templates the user may see, each with its KPI Result. For a line manager these
-	are their direct reports and their own."""
-	filters = {"fiscal_year": fiscal_year, "month": month, "docstatus": ["!=", 2]}
-	if company:
-		filters["company"] = company
-	if department:
-		filters["department"] = department
+def get_pms_filter_options(
+	company: str | None = None, department: str | None = None, designation: str | None = None
+) -> dict:
+	"""The designations and employees the dashboards' filters offer for a department."""
+	return employees.get_filter_options(company, department, designation)
 
-	templates = frappe.get_list(
-		kpi.TEMPLATE,
-		filters=filters,
-		fields=TEMPLATE_FIELDS,
-		order_by="employee_name asc",
-		limit=0,
+
+@frappe.whitelist()
+def get_kpi_overview(
+	fiscal_year: str,
+	month: str,
+	company: str | None = None,
+	department: str | None = None,
+	designation: str | None = None,
+	employee: str | None = None,
+	trend_months: int = 6,
+) -> dict:
+	"""KPI Dashboard: every employee in scope with their KPI Result of the month, the counts, the
+	score bands and the trend of the months before. A line manager sees their direct reports."""
+	return KpiOverview(
+		fiscal_year, month, company, department, designation, employee, frappe.utils.cint(trend_months)
+	).run()
+
+
+@frappe.whitelist()
+def export_kpi_overview(
+	fiscal_year: str,
+	month: str,
+	file_type: str,
+	company: str | None = None,
+	department: str | None = None,
+	designation: str | None = None,
+	employee: str | None = None,
+):
+	"""The KPI Dashboard's table, as it is filtered, as an Excel or PDF file."""
+	rows = KpiOverview(fiscal_year, month, company, department, designation, employee).get_rows()
+	for row in rows:
+		row["status"] = _("Submitted") if row["kpi_submitted"] else _("Pending")
+	export.download(
+		f"KPI Dashboard {month} {fiscal_year}",
+		{
+			_("Fiscal Year"): fiscal_year,
+			_("Month"): month,
+			_("Company"): company,
+			_("Department"): department,
+			_("Designation"): designation,
+			_("Employee"): employee,
+		},
+		[
+			(_("Employee Code"), "employee"),
+			(_("Employee Name"), "employee_name"),
+			(_("Department"), "department"),
+			(_("Designation"), "designation"),
+			(_("Status"), "status"),
+			(_("KPI Score"), "overall_score"),
+			(_("Remark"), "remark"),
+		],
+		rows,
+		file_type,
 	)
-	results = {
-		result.kpi_template: result
-		for result in frappe.get_list(
-			kpi.RESULT,
-			filters={**filters, "kpi_template": ["in", [t.name for t in templates]]},
-			fields=RESULT_FIELDS,
-			limit=0,
-		)
-	}
-	return [{**template, "result": results.get(template.name)} for template in templates]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -227,11 +248,53 @@ def get_overall_scores(
 	month: str | None = None,
 	company: str | None = None,
 	department: str | None = None,
+	designation: str | None = None,
+	employee: str | None = None,
 ) -> list[dict]:
 	"""Overall Score Dashboard: KPI score, 360 score and overall score of a month or a quarter."""
 	if not quarter and not month:
 		frappe.throw(_("Choose a month or a quarter."))
-	return OverallScores(fiscal_year, quarter, month, company, department).get_rows()
+	return OverallScores(fiscal_year, quarter, month, company, department, designation, employee).get_rows()
+
+
+@frappe.whitelist()
+def export_overall_scores(
+	fiscal_year: str,
+	file_type: str,
+	quarter: str | None = None,
+	month: str | None = None,
+	company: str | None = None,
+	department: str | None = None,
+	designation: str | None = None,
+	employee: str | None = None,
+):
+	"""The Overall Score Dashboard's table, as it is filtered, as an Excel or PDF file."""
+	rows = get_overall_scores(fiscal_year, quarter, month, company, department, designation, employee)
+	export.download(
+		f"Overall Score Dashboard {month or quarter} {fiscal_year}",
+		{
+			_("Fiscal Year"): fiscal_year,
+			_("Month"): month,
+			_("Quarter"): None if month else quarter,
+			_("Company"): company,
+			_("Department"): department,
+			_("Designation"): designation,
+			_("Employee"): employee,
+		},
+		[
+			(_("SL. No"), "sl_no"),
+			(_("Employee Code"), "employee"),
+			(_("Employee Name"), "employee_name"),
+			(_("Department"), "department"),
+			(_("Designation"), "designation"),
+			(_("KPI Score"), "kpi_score"),
+			(_("360 Score"), "review_score"),
+			(_("Overall Score"), "overall_score"),
+			(_("Overall Remark"), "overall_remark"),
+		],
+		rows,
+		file_type,
+	)
 
 
 @frappe.whitelist(methods=["POST"])

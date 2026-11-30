@@ -134,29 +134,6 @@ export function submitReview(allocation: string, answers: { rating: number; rema
 
 // Results
 
-export interface OverallRow {
-	employee: string
-	employee_name: string
-	company: string
-	department: string | null
-	designation: string | null
-	kpi_score: number | null
-	review_score: number | null
-	reviews_done: number
-	reviews_total: number
-	overall_score: number | null
-	overall_remark: string | null
-}
-
-export function getOverallScores(scope: QuarterScope, month: string) {
-	return api<OverallRow[]>(`${METHOD}.get_overall_scores`, {
-		...scopeArgs(scope),
-		// A month replaces the quarter: its KPI score, with the 360 score of its quarter
-		quarter: month ? undefined : scope.quarter,
-		month: month || undefined,
-	})
-}
-
 export function generateScoreSheets(scope: QuarterScope) {
 	return api<{ created: string[]; existing: number; not_ready: number }>(`${METHOD}.generate_score_sheets`, {
 		company: scope.company,

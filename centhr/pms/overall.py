@@ -3,11 +3,9 @@
 import frappe
 from frappe.utils import flt
 
-from centhr.pms import permissions
+from centhr.pms import employees
 from centhr.pms.period import QUARTERS, quarter_of
 from centhr.pms.scoring import find_band_row, overall_score, review_score
-
-EMPLOYEE_FIELDS = ["name", "employee_name", "company", "department", "designation"]
 
 
 class OverallScores:
@@ -22,49 +20,32 @@ class OverallScores:
 		month: str | None = None,
 		company: str | None = None,
 		department: str | None = None,
+		designation: str | None = None,
+		employee: str | None = None,
 	):
 		self.fiscal_year = fiscal_year
 		self.months = [month] if month else list(QUARTERS[quarter])
 		self.quarter = quarter_of(month) if month else quarter
-		self.company = company
-		self.department = department
+		self.scope = (company, department, designation, employee)
 		self.settings = {}
 
 	def get_rows(self) -> list[dict]:
-		employees = self.get_employees()
-		names = [employee.name for employee in employees]
+		staff = employees.get_employees(*self.scope)
+		names = [employee.name for employee in staff]
 		kpi_scores = self.get_kpi_scores(names)
 		reviews = get_review_scores(names, self.fiscal_year, self.quarter)
 		return [
-			self.make_row(employee, kpi_scores.get(employee.name), reviews.get(employee.name))
-			for employee in employees
+			{"sl_no": number, **self.make_row(e, kpi_scores.get(e.name), reviews.get(e.name))}
+			for number, e in enumerate(staff, start=1)
 		]
 
-	def get_employees(self) -> list:
-		filters = {"status": "Active"}
-		if self.company:
-			filters["company"] = self.company
-		if self.department:
-			filters["department"] = self.department
-
-		user = frappe.session.user
-		if permissions.is_hr(user):
-			# HR sees every employee of the companies their user permissions allow
-			return frappe.get_list(
-				"Employee", filters=filters, fields=EMPLOYEE_FIELDS, order_by="employee_name asc", limit=0
-			)
-		filters["reports_to"] = permissions.get_employee(user) or "-"
-		return frappe.get_all(
-			"Employee", filters=filters, fields=EMPLOYEE_FIELDS, order_by="employee_name asc"
-		)
-
-	def get_kpi_scores(self, employees: list[str]) -> dict[str, float]:
-		if not employees:
+	def get_kpi_scores(self, names: list[str]) -> dict[str, float]:
+		if not names:
 			return {}
 		results = frappe.get_all(
 			"KPI Result",
 			filters={
-				"employee": ["in", employees],
+				"employee": ["in", names],
 				"fiscal_year": self.fiscal_year,
 				"month": ["in", self.months],
 				"docstatus": 1,
@@ -100,15 +81,15 @@ class OverallScores:
 		return self.settings[company]
 
 
-def get_review_scores(employees: list[str], fiscal_year: str, quarter: str) -> dict[str, dict]:
+def get_review_scores(names: list[str], fiscal_year: str, quarter: str) -> dict[str, dict]:
 	"""Each employee's 360 score of the quarter from the reviews received so far, with how many of
 	the reviews asked for are in."""
-	if not employees:
+	if not names:
 		return {}
 	allocations = frappe.get_all(
 		"PMS Form Allocation",
 		filters={
-			"reviewee": ["in", employees],
+			"reviewee": ["in", names],
 			"fiscal_year": fiscal_year,
 			"quarter": quarter,
 			"docstatus": 1,

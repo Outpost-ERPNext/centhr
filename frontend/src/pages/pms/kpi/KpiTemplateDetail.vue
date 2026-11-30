@@ -30,6 +30,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue"
+import { useRoute } from "vue-router"
 import DocPageShell from "@/components/DocPageShell.vue"
 import SummaryCard from "@/components/SummaryCard.vue"
 import { getEmployeeName, useEmployeeDetails } from "@/data/employeeDetails"
@@ -44,9 +45,17 @@ const props = defineProps<{ name: string | null }>()
 const result = ref<{ name: string; docstatus: number; overall_score: number } | null>(null)
 const managerName = ref("")
 
+// The KPI Dashboard opens a new template for an employee and a month it names in the address
+const route = useRoute()
+const fromDashboard = () => Object.fromEntries(["employee", "fiscal_year", "month"].filter((key) => typeof route.query[key] === "string").map((key) => [key, route.query[key]]))
+
 const page = useDocPage("KPI Template", props.name, {
+	defaults: fromDashboard,
 	onLoaded: async (doc) => {
-		if (page.isNew) return
+		if (page.isNew) {
+			if (doc.employee) onChange("employee", doc.employee)
+			return
+		}
 		const rows = await getList<{ name: string; docstatus: number; overall_score: number }>({
 			doctype: "KPI Result",
 			fields: ["name", "docstatus", "overall_score"],

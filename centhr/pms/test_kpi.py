@@ -5,6 +5,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from centhr.pms import kpi
+from centhr.pms.kpi_dashboard import KpiOverview, get_distribution
 from centhr.pms.period import KpiMonth
 from centhr.pms.scoring import kpi_remark, score_kpi_result
 from centhr.pms.testing import (
@@ -15,6 +16,7 @@ from centhr.pms.testing import (
 	make_settings,
 	make_uom,
 	make_user,
+	submit_kpi_result,
 )
 
 # The employees, users and settings are created in the test transaction and rolled back with it
@@ -263,6 +265,79 @@ class TestKpiCycle(IntegrationTestCase):
 		self.assertNotIn(left.name, [c.employee for c in copies])
 		# A second run finds nothing left to copy for them
 		self.assertEqual(kpi.MonthlyCopy(self.company, "2031-04-27").run(), [])
+
+
+class TestKpiOverview(IntegrationTestCase):
+	"""What the KPI Dashboard shows for a department and a month."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.company = frappe.get_all("Company", pluck="name", order_by="creation asc", limit=1)[0]
+		cls.addClassCleanup(frappe.clear_document_cache, "PMS Settings", cls.company)
+		cls.fiscal_year = get_fiscal_year_2031()
+		make_settings(cls.company)
+		make_uom()
+		cls.department = make_department(cls.company, "_Test PMS Overview")
+		cls.ann, cls.ben, cls.cal = (
+			make_employee(cls.company, f"Overview{name}", cls.department, roles=None)
+			for name in ("Ann", "Ben", "Cal")
+		)
+		# Ann scored 94 in March and 70 in February; Ben's March result is still a draft
+		submit_kpi_result(cls.ann.name, cls.fiscal_year, "Mar", (90, 4))
+		submit_kpi_result(cls.ann.name, cls.fiscal_year, "Feb", (50, 4))
+		kpi.make_template(KpiMonth(cls.fiscal_year, "Mar"), cls.ben.name, KPI_ITEMS).insert().submit()
+
+	def overview(self, **scope) -> dict:
+		return KpiOverview(self.fiscal_year, "Mar", department=self.department, **scope).run()
+
+	def test_counts_scores_and_bands(self):
+		overview = self.overview()
+		rows = {row["employee"]: row for row in overview["rows"]}
+
+		self.assertEqual(
+			overview["summary"],
+			{
+				"total_employees": 3,
+				"kpi_submitted": 1,
+				"pending_reviews": 2,
+				"avg_score": 94,
+				"avg_score_delta": 24,
+			},
+		)
+		self.assertEqual(
+			overview["distribution"], {"excellent": 1, "good": 0, "average": 0, "needs_improvement": 0}
+		)
+		self.assertEqual(
+			(rows[self.ann.name]["kpi_submitted"], rows[self.ann.name]["overall_score"]), (True, 94)
+		)
+		# A draft result is there to fill in but has no score yet; Cal has nothing for the month
+		self.assertTrue(rows[self.ben.name]["kpi_result_name"])
+		self.assertEqual(
+			(rows[self.ben.name]["kpi_submitted"], rows[self.ben.name]["overall_score"]), (False, None)
+		)
+		self.assertEqual(
+			(rows[self.cal.name]["kpi_result_name"], rows[self.cal.name]["kpi_template"]), (None, None)
+		)
+
+	def test_trend_ends_with_the_chosen_month(self):
+		trend = self.overview(trend_months=3)["trend"]
+
+		self.assertEqual(len(trend), 3)
+		self.assertEqual([(m["avg_score"], m["submitted_count"]) for m in trend[-2:]], [(70, 1), (94, 1)])
+		self.assertEqual(trend[-1]["label"], KpiMonth(self.fiscal_year, "Mar").label)
+		# A month nobody was scored in has no average
+		self.assertEqual((trend[0]["avg_score"], trend[0]["submitted_count"]), (None, 0))
+
+	def test_filters_narrow_the_employees(self):
+		only_ben = self.overview(employee=self.ben.name)
+
+		self.assertEqual([row["employee"] for row in only_ben["rows"]], [self.ben.name])
+		self.assertIsNone(only_ben["summary"]["avg_score"])
+		self.assertEqual(
+			get_distribution([95, 80, 75, 60, 59.99]),
+			{"excellent": 1, "good": 2, "average": 1, "needs_improvement": 1},
+		)
 
 
 class TestLatestMonth(IntegrationTestCase):
