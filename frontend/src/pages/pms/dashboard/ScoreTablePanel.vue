@@ -1,5 +1,6 @@
 <template>
-	<section class="mx-5 mb-6 overflow-hidden rounded-[10px] border border-ch-line bg-ch-surface">
+	<!-- shrink-0: in the page's scrolling column, a panel that clips its content may otherwise be squeezed to nothing -->
+	<section class="mx-5 mb-6 shrink-0 overflow-hidden rounded-[10px] border border-ch-line bg-ch-surface">
 		<h3 v-if="title" class="border-b border-ch-line px-3.5 py-3.5 text-[14px] font-semibold text-ch-ink">{{ title }}</h3>
 		<div class="px-3.5 py-3.5">
 			<div class="relative max-w-[420px]">
