@@ -58,6 +58,8 @@ const props = withDefaults(
 		disabled?: boolean
 		size?: "sm" | "md"
 		variant?: "subtle" | "outline"
+		/** Label of a first choice that clears the field, such as "All Departments" on a filter. */
+		emptyOption?: string
 	}>(),
 	{ size: "sm", variant: "subtle" }
 )
@@ -80,6 +82,8 @@ const comboOptions = computed(() => {
 	if (props.modelValue && !options.some((o) => o.value === props.modelValue)) {
 		options.unshift({ label: props.modelValue, value: props.modelValue, description: undefined })
 	}
+	// A filter offers its "all" choice first, so it can be chosen again after a value
+	if (props.emptyOption && !query.value) options.unshift({ label: props.emptyOption, value: "", description: undefined })
 	return options
 })
 

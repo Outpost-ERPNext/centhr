@@ -1,10 +1,11 @@
 <template>
 	<div class="flex flex-wrap items-center gap-2 px-5 py-3">
-		<FilterLink :model-value="filters.company" doctype="Company" placeholder="All companies" @update:model-value="setCompany" />
+		<FilterLink :model-value="filters.company" doctype="Company" placeholder="All companies" all-label="All companies" @update:model-value="setCompany" />
 		<FilterLink
 			:model-value="filters.department"
 			doctype="Department"
 			placeholder="All Departments"
+			all-label="All Departments"
 			:filters="filters.company ? { company: filters.company, is_group: 0 } : { is_group: 0 }"
 			@update:model-value="setDepartment"
 		/>
