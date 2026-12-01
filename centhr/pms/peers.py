@@ -61,7 +61,11 @@ class PeerMapping:
 	def get_mapping(self, employee: str):
 		if frappe.db.exists(MAPPING, employee):
 			return frappe.get_doc(MAPPING, employee)
-		return frappe.get_doc({"doctype": MAPPING, "employee": employee})
+		# new_doc, so is_new() is true: an employee nobody can be a peer of still gets a mapping, and
+		# their questionnaire can then go to their line manager
+		mapping = frappe.new_doc(MAPPING)
+		mapping.employee = employee
+		return mapping
 
 	def find_peers(self, employee, exclude: set[str], count: int) -> list[str]:
 		"""The closest colleagues first: same department, grade and line manager; then same department

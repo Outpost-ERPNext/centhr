@@ -78,6 +78,16 @@ class TestPeerMapping(IntegrationTestCase):
 		self.assertEqual(peers_of(dan), [ann.name, cal.name])
 		self.assertGreaterEqual(stats.locked, 1)
 
+	def test_an_employee_without_peers_still_gets_a_mapping(self):
+		member = self.make_team("Alone")
+		boss = member("Boss")
+		loner = member("Loner", JUNIOR, reports_to=boss)
+
+		self.run_mapping()
+
+		self.assertTrue(frappe.db.exists(MAPPING, loner.name))
+		self.assertEqual(frappe.db.get_value(MAPPING, loner.name, "line_manager"), boss.name)
+
 	def test_a_second_run_changes_nothing(self):
 		member = self.make_team("Calm")
 		for name in ("Ann", "Ben", "Cal"):
