@@ -3,10 +3,10 @@
 import frappe
 from frappe import _
 
-from centhr.pms import employees, export, kpi, peers, permissions, review, reviewer, score_sheet
-from centhr.pms.kpi_dashboard import KpiOverview
+from centhr.pms import employees, export, kpi, overall, peers, permissions, review, reviewer, score_sheet
+from centhr.pms.kpi_dashboard import TREND_CHOICES, KpiOverview
 from centhr.pms.overall import OverallScores
-from centhr.pms.period import KpiMonth
+from centhr.pms.period import QUARTERS, KpiMonth
 
 
 @frappe.whitelist(methods=["POST"])
@@ -255,6 +255,28 @@ def get_overall_scores(
 	if not quarter and not month:
 		frappe.throw(_("Choose a month or a quarter."))
 	return OverallScores(fiscal_year, quarter, month, company, department, designation, employee).get_rows()
+
+
+@frappe.whitelist()
+def get_overall_trend(
+	fiscal_year: str,
+	quarter: str | None = None,
+	month: str | None = None,
+	company: str | None = None,
+	department: str | None = None,
+	designation: str | None = None,
+	employee: str | None = None,
+	trend_months: int = 6,
+) -> list[dict]:
+	"""The average overall score of each of the last months, ending with the month, or with the
+	last month of the quarter."""
+	count = frappe.utils.cint(trend_months)
+	if count not in TREND_CHOICES:
+		count = 6
+	last = month or (QUARTERS[quarter][-1] if quarter in QUARTERS else None)
+	if not last:
+		frappe.throw(_("Choose a month or a quarter."))
+	return overall.get_overall_trend(fiscal_year, last, (company, department, designation, employee), count)
 
 
 @frappe.whitelist()

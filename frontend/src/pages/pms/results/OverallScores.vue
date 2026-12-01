@@ -16,6 +16,22 @@
 			<ScoreStatCard v-for="card in cards" :key="card.title" v-bind="card" :loading="loading" />
 		</div>
 
+		<div class="mb-[18px] flex flex-wrap items-stretch gap-3.5 px-5">
+			<section class="min-w-0 flex-[2_1_480px] rounded-[10px] border border-ch-line bg-ch-surface p-4">
+				<header class="mb-2 flex items-center justify-between">
+					<h3 class="text-[14px] font-semibold text-ch-ink">Overall Score Trend</h3>
+					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-[6px] border border-ch-line bg-ch-surface px-1.5 py-[3px] text-[12.5px] text-ch-ink">
+						<option v-for="months in TREND_CHOICES" :key="months" :value="months">Last {{ months }} Months</option>
+					</select>
+				</header>
+				<TrendChart :points="trendPoints" label="Avg Overall Score" />
+			</section>
+			<section class="min-w-0 flex-[1_1_320px] rounded-[10px] border border-ch-line bg-ch-surface p-4">
+				<h3 class="mb-2 text-[14px] font-semibold text-ch-ink">Performance Distribution</h3>
+				<DonutChart :slices="slices" />
+			</section>
+		</div>
+
 		<ScoreTablePanel
 			v-model:search="table.search"
 			v-model:page="table.page"
@@ -95,16 +111,19 @@ import { useRouter } from "vue-router"
 import { Button, Dialog, Dropdown } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
 import { useClientTable } from "@/data/clientTable"
-import { exportOverallScores, getDefaultFilters, getOverallScoreRows, type DashboardFilters as Filters, type OverallScoreRow } from "@/data/pms"
+import { exportOverallScores, getDefaultFilters, getOverallScoreRows, getOverallTrend, type DashboardFilters as Filters, type OverallScoreRow } from "@/data/pms"
 import { routeFor } from "@/utils/routes"
-import { overallBand, percent, remarkPill } from "@/utils/scoreBands"
+import { OVERALL_DISTRIBUTION, overallBand, percent, remarkPill } from "@/utils/scoreBands"
 import DashboardFilters from "../dashboard/DashboardFilters.vue"
+import DonutChart from "../dashboard/DonutChart.vue"
 import ExportDialog from "../dashboard/ExportDialog.vue"
 import ScoreStatCard from "../dashboard/ScoreStatCard.vue"
 import ScoreTablePanel from "../dashboard/ScoreTablePanel.vue"
 import SortHeader from "../dashboard/SortHeader.vue"
+import TrendChart from "../dashboard/TrendChart.vue"
 
 const RELOAD_DELAY_MS = 300
+const TREND_CHOICES = [3, 6, 12]
 const SORTABLE = [
 	{ key: "employee", label: "Employee Code" },
 	{ key: "employee_name", label: "Employee Name" },
@@ -120,6 +139,8 @@ const router = useRouter()
 const filters = ref<Filters | null>(null)
 const filtersShown = ref(true)
 const exportOpen = ref(false)
+const trendMonths = ref(6)
+const trend = ref<{ label: string; avg_score: number | null }[]>([])
 // The employee whose scores the dialog shows
 const details = ref<OverallScoreRow | null>(null)
 
@@ -147,12 +168,35 @@ async function load() {
 	}
 }
 
+let trendRequest = 0
+/** The trend runs over other months than the table, so it loads apart and never holds the table up. */
+async function loadTrend() {
+	if (!filters.value?.fiscalYear) return
+	const id = ++trendRequest
+	const data = await getOverallTrend(filters.value, trendMonths.value).catch(() => [])
+	if (id === trendRequest) trend.value = data
+}
+
 // A change of filter reloads by itself; one that sets several filters reloads once
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(filters, () => {
 	clearTimeout(timer)
-	timer = setTimeout(load, RELOAD_DELAY_MS)
+	timer = setTimeout(() => {
+		load()
+		loadTrend()
+	}, RELOAD_DELAY_MS)
 })
+watch(trendMonths, loadTrend)
+
+const trendPoints = computed(() => trend.value.map((month) => ({ label: month.label, value: month.avg_score })))
+/** The employees with an overall score, by band. */
+const slices = computed(() =>
+	OVERALL_DISTRIBUTION.map((band) => ({
+		label: band.label,
+		color: band.color,
+		count: rows.value.filter((row) => row.overall_score !== null && overallBand(row.overall_score).label === band.key).length,
+	}))
+)
 getDefaultFilters().then((defaults) => (filters.value = defaults))
 
 const periodNote = computed(() => {

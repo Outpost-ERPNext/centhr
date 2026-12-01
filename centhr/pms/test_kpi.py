@@ -6,6 +6,7 @@ from frappe.tests import IntegrationTestCase
 
 from centhr.pms import kpi
 from centhr.pms.kpi_dashboard import KpiOverview, get_distribution
+from centhr.pms.overall import get_overall_trend
 from centhr.pms.period import KpiMonth
 from centhr.pms.scoring import kpi_remark, score_kpi_result
 from centhr.pms.testing import (
@@ -328,6 +329,13 @@ class TestKpiOverview(IntegrationTestCase):
 		self.assertEqual(trend[-1]["label"], KpiMonth(self.fiscal_year, "Mar").label)
 		# A month nobody was scored in has no average
 		self.assertEqual((trend[0]["avg_score"], trend[0]["submitted_count"]), (None, 0))
+
+	def test_overall_trend_has_every_month(self):
+		# Nobody here has a 360 score, so nobody has an overall score yet
+		trend = get_overall_trend(self.fiscal_year, "Mar", (None, self.department, None, None), 3)
+
+		self.assertEqual(trend[-1]["label"], KpiMonth(self.fiscal_year, "Mar").label)
+		self.assertEqual([(m["avg_score"], m["scored_count"]) for m in trend], [(None, 0)] * 3)
 
 	def test_filters_narrow_the_employees(self):
 		only_ben = self.overview(employee=self.ben.name)

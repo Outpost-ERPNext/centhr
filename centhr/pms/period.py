@@ -63,3 +63,20 @@ QUARTERS = {
 
 def quarter_of(month: str) -> str:
 	return next(quarter for quarter, months in QUARTERS.items() if month in months)
+
+
+def get_months_ending(last: KpiMonth, count: int) -> list[tuple[str, KpiMonth | None]]:
+	"""(label, month) of `count` months, oldest first, ending with `last`. A month that no fiscal year
+	covers has a label only. Where several fiscal years cover a month, the one of `last` wins."""
+	years = frappe.get_all(
+		"Fiscal Year", fields=["name", "year_start_date", "year_end_date"], order_by="name asc"
+	)
+	months = []
+	for back in range(count - 1, -1, -1):
+		day = getdate(add_months(last.start, -back))
+		covering = [y.name for y in years if y.year_start_date <= day <= y.year_end_date]
+		year = last.fiscal_year if last.fiscal_year in covering else (covering[0] if covering else None)
+		months.append(
+			(f"{MONTHS[day.month - 1]} {day.year}", KpiMonth(year, MONTHS[day.month - 1]) if year else None)
+		)
+	return months

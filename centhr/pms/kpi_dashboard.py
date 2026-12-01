@@ -1,10 +1,10 @@
 """KPI Dashboard: how a month's KPI Results stand for the employees in scope, and over the months before."""
 
 import frappe
-from frappe.utils import add_months, flt, getdate
+from frappe.utils import flt
 
 from centhr.pms import employees
-from centhr.pms.period import MONTHS, KpiMonth
+from centhr.pms.period import KpiMonth, get_months_ending
 
 RESULT = "KPI Result"
 TEMPLATE = "KPI Template"
@@ -95,7 +95,7 @@ class KpiOverview:
 	def get_trend(self) -> list[dict]:
 		"""Average score and submitted results of each of the last months, oldest first, ending
 		with the chosen month. A month without results has no average."""
-		months = self.get_months()
+		months = get_months_ending(self.month, self.trend_months)
 		stats = self.get_month_stats([m for _label, m in months if m])
 		return [
 			{
@@ -105,27 +105,6 @@ class KpiOverview:
 			}
 			for label, month in months
 		]
-
-	def get_months(self) -> list[tuple[str, KpiMonth | None]]:
-		"""(label, month) of each trend month. A month no fiscal year covers has a label only."""
-		years = frappe.get_all(
-			"Fiscal Year", fields=["name", "year_start_date", "year_end_date"], order_by="name asc"
-		)
-		end = self.month.start
-		months = []
-		for back in range(self.trend_months - 1, -1, -1):
-			day = getdate(add_months(end, -back))
-			label = f"{MONTHS[day.month - 1]} {day.year}"
-			months.append((label, self.find_month(day, years)))
-		return months
-
-	def find_month(self, day, years: list) -> KpiMonth | None:
-		covering = [y.name for y in years if y.year_start_date <= day <= y.year_end_date]
-		if not covering:
-			return None
-		# The chosen fiscal year wins where several cover the day
-		year = self.month.fiscal_year if self.month.fiscal_year in covering else covering[0]
-		return KpiMonth(year, MONTHS[day.month - 1])
 
 	def get_month_stats(self, months: list[KpiMonth]) -> dict[KpiMonth, dict]:
 		if not self.names or not months:

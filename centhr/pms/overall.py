@@ -4,8 +4,10 @@ import frappe
 from frappe.utils import flt
 
 from centhr.pms import employees
-from centhr.pms.period import QUARTERS, quarter_of
+from centhr.pms.period import QUARTERS, KpiMonth, get_months_ending, quarter_of
 from centhr.pms.scoring import find_band_row, overall_score, review_score
+
+SCOPE = ("company", "department", "designation", "employee")
 
 
 class OverallScores:
@@ -113,3 +115,26 @@ def get_review_scores(names: list[str], fiscal_year: str, quarter: str) -> dict[
 	for entry in scores.values():
 		entry["score"] = review_score(entry.pop("reviews"))
 	return scores
+
+
+def get_overall_trend(fiscal_year: str, month: str, scope: tuple, count: int = 6) -> list[dict]:
+	"""The average overall score of the employees in `scope` in each of the last `count` months,
+	oldest first, ending with `month`. Only employees with both scores count."""
+	trend = []
+	for label, period in get_months_ending(KpiMonth(fiscal_year, month), count):
+		rows = (
+			OverallScores(
+				period.fiscal_year, month=period.month, **dict(zip(SCOPE, scope, strict=True))
+			).get_rows()
+			if period
+			else []
+		)
+		scores = [row["overall_score"] for row in rows if row["overall_score"] is not None]
+		trend.append(
+			{
+				"label": label,
+				"avg_score": round(sum(scores) / len(scores), 2) if scores else None,
+				"scored_count": len(scores),
+			}
+		)
+	return trend

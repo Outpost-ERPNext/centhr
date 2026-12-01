@@ -97,6 +97,14 @@ export interface OverallScoreRow {
 export const getOverallScoreRows = (filters: DashboardFilters) =>
 	api<OverallScoreRow[]>(`${METHOD}.get_overall_scores`, { ...scopeOf(filters), ...periodOf(filters) })
 
+/** The average overall score of each month, oldest first, ending with the month or the quarter's last. */
+export const getOverallTrend = (filters: DashboardFilters, trendMonths: number) =>
+	api<{ label: string; avg_score: number | null; scored_count: number }[]>(`${METHOD}.get_overall_trend`, {
+		...scopeOf(filters),
+		...periodOf(filters),
+		trend_months: trendMonths,
+	})
+
 export const exportOverallScores = (filters: DashboardFilters, fileType: string) =>
 	downloadFile(`${METHOD}.export_overall_scores`, { ...scopeOf(filters), ...periodOf(filters), file_type: fileType })
 

@@ -47,6 +47,14 @@ export function overallBand(score: number | null | undefined): Band {
 	return band("poor", "Poor")
 }
 
+/** The donut of the Overall Score Dashboard: the bands of `overallBand`, blue for Good as on the KPI Dashboard. */
+export const OVERALL_DISTRIBUTION = [
+	{ key: "Excellent", label: "Excellent (90-100)", color: "#16a34a" },
+	{ key: "Good", label: "Good (70-89)", color: "#2563eb" },
+	{ key: "Average", label: "Average (40-69)", color: "#f59e0b" },
+	{ key: "Poor", label: "Poor (<40)", color: "#ef4444" },
+] as const
+
 /** The pill of an overall remark: by a word of the remark itself, else by the score's band. */
 export function remarkPill(remark: string | null | undefined, score: number | null | undefined): Band["pill"] {
 	const text = (remark || "").toLowerCase()
