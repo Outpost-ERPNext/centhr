@@ -19,7 +19,7 @@
 		@update:open="(open: boolean) => open && search(query)"
 		@update:model-value="(v: any) => emit('update:modelValue', v === undefined ? null : (v as string | null))"
 	>
-		<template v-if="modelValue && !disabled" #suffix>
+		<template v-if="modelValue && !disabled && clearable" #suffix>
 			<button
 				type="button"
 				class="lucide-x size-3.5 text-ch-ink-3 hover:text-ch-ink"
@@ -60,8 +60,10 @@ const props = withDefaults(
 		variant?: "subtle" | "outline"
 		/** Label of a first choice that clears the field, such as "All Departments" on a filter. */
 		emptyOption?: string
+		/** Off where a value is always needed, such as the fiscal year of a dashboard. */
+		clearable?: boolean
 	}>(),
-	{ size: "sm", variant: "subtle" }
+	{ size: "sm", variant: "subtle", clearable: true }
 )
 const emit = defineEmits<{ "update:modelValue": [value: string | null] }>()
 

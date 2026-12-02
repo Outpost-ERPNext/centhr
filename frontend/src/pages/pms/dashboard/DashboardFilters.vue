@@ -9,9 +9,9 @@
 			:filters="filters.company ? { company: filters.company, is_group: 0 } : { is_group: 0 }"
 			@update:model-value="setDepartment"
 		/>
-		<FilterSelect :model-value="filters.designation" :options="options.designations" placeholder="Designations" @update:model-value="setDesignation" />
-		<FilterSelect :model-value="filters.employee" :options="options.employees" placeholder="Employees" @update:model-value="set({ employee: $event })" />
-		<FilterLink :model-value="filters.fiscalYear" doctype="Fiscal Year" placeholder="Fiscal year" @update:model-value="set({ fiscalYear: $event })" />
+		<FilterSelect :model-value="filters.designation" :options="options.designations" placeholder="Designations" searchable @update:model-value="setDesignation" />
+		<FilterSelect :model-value="filters.employee" :options="options.employees" placeholder="Employees" searchable @update:model-value="set({ employee: $event })" />
+		<FilterLink :model-value="filters.fiscalYear" doctype="Fiscal Year" placeholder="Fiscal year" :clearable="false" @update:model-value="set({ fiscalYear: $event })" />
 		<div v-if="withView" class="w-[calc(50%-4px)] sm:w-32">
 			<Select :model-value="filters.view" :options="VIEWS" size="sm" aria-label="View" @update:model-value="set({ view: $event as View })" />
 		</div>

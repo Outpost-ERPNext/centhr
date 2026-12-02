@@ -6,6 +6,7 @@
 			:placeholder="placeholder"
 			:filters="filters"
 			:empty-option="allLabel"
+			:clearable="clearable"
 			size="sm"
 			@update:model-value="$emit('update:modelValue', $event || '')"
 		/>
@@ -15,13 +16,17 @@
 <script setup lang="ts">
 import LinkField from "./fields/LinkField.vue"
 
-defineProps<{
-	doctype: string
-	modelValue?: string
-	placeholder: string
-	filters?: Record<string, any>
-	/** A first choice that clears the filter, such as "All Departments". */
-	allLabel?: string
-}>()
+withDefaults(
+	defineProps<{
+		doctype: string
+		modelValue?: string
+		placeholder: string
+		filters?: Record<string, any>
+		/** A first choice that clears the filter, such as "All Departments". */
+		allLabel?: string
+		clearable?: boolean
+	}>(),
+	{ clearable: true }
+)
 defineEmits<{ "update:modelValue": [value: string] }>()
 </script>
