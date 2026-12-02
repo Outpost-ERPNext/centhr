@@ -23,9 +23,13 @@
 			<StatusBadge v-if="locked" pill tone="amber" status="Locked" />
 			<span v-else />
 		</template>
-		<template v-if="locked" #notice>
-			<p class="rounded-4 bg-ch-amber-bg px-3 py-2 text-[13px] text-ch-amber-ink">
+		<template v-if="locked || noPeers" #notice>
+			<p v-if="locked" class="rounded-4 bg-ch-amber-bg px-3 py-2 text-[13px] text-ch-amber-ink">
 				This mapping is locked. The peer mapping run leaves it alone, and it cannot be edited until it is unlocked.
+			</p>
+			<p v-if="noPeers" class="rounded-4 bg-ch-amber-bg px-3 py-2 text-[13px] text-ch-amber-ink">
+				No peers. The peer mapping run picks colleagues of the same department with the same grade, or the grade below it in PMS
+				Settings, and found none. Only the line manager reviews this employee in the 360 review. Choose Edit to add up to 2 peers.
 			</p>
 		</template>
 		<template v-if="page.isNew" #before-form>
@@ -52,6 +56,7 @@ const props = defineProps<{ name: string | null }>()
 const page = useDocPage("PMS Employee Relationship", props.name)
 
 const locked = computed(() => !!page.doc.value.locked)
+const noPeers = computed(() => !page.isNew && !page.editing.value && !page.loading.value && !page.doc.value.peers?.length)
 const busy = ref(false)
 const details = useEmployeeDetails(page.doc, {
 	employee_name: "employee_name",
