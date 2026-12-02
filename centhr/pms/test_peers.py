@@ -63,6 +63,17 @@ class TestPeerMapping(IntegrationTestCase):
 		# There is no grade below Junior, and a senior is not a junior's peer
 		self.assertEqual(peers_of(junior_one), [junior_two.name])
 
+	def test_same_line_manager_fills_what_the_grades_leave_free(self):
+		member = self.make_team("Mixed")
+		boss = member("Boss")
+		junior, senior = member("Junior", JUNIOR, reports_to=boss), member("Senior", reports_to=boss)
+
+		self.run_mapping()
+
+		# A senior is not a junior's peer by grade, but they report to the same manager
+		self.assertEqual(peers_of(junior), [senior.name])
+		self.assertEqual(peers_of(senior), [junior.name])
+
 	def test_peers_who_left_are_replaced_and_locked_mappings_are_kept(self):
 		member = self.make_team("Tech")
 		ann, ben, cal, dan = (member(n) for n in ("Ann", "Ben", "Cal", "Dan"))

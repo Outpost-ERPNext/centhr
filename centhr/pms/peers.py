@@ -68,8 +68,9 @@ class PeerMapping:
 		return mapping
 
 	def find_peers(self, employee, exclude: set[str], count: int) -> list[str]:
-		"""The closest colleagues first: same department, grade and line manager; then same department
-		and grade; then the same department one grade lower."""
+		"""The closest colleagues of the same department first: same grade and line manager; then same
+		grade; then one grade lower; then anyone with the same line manager, so that a small team of
+		mixed grades still reviews each other."""
 		if count <= 0:
 			return []
 
@@ -82,6 +83,7 @@ class PeerMapping:
 			[e for e in same_grade if employee.reports_to and e.reports_to == employee.reports_to],
 			same_grade,
 			[e for e in in_department if e.grade and e.grade == self.lower_grade.get(employee.grade)],
+			[e for e in in_department if employee.reports_to and e.reports_to == employee.reports_to],
 		]
 
 		found = []

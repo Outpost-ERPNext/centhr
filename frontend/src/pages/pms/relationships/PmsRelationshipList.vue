@@ -60,7 +60,8 @@
 		<div class="flex flex-col gap-3 text-[13px]">
 			<p class="text-ch-ink-2">
 				Gives every active employee of the company who has a department up to 2 peers: first colleagues of the same department, grade
-				and line manager, then the same department and grade, then one grade lower. Peers who left are replaced. Locked mappings are
+				and line manager, then the same department and grade, then one grade lower, then the same line manager at any grade.
+				Peers who left are replaced. Locked mappings are
 				not changed. This also runs by itself on the 1st and 16th.
 			</p>
 			<LinkField v-model="runCompany" doctype="Company" label="Company" required size="md" />

@@ -28,8 +28,8 @@
 				This mapping is locked. The peer mapping run leaves it alone, and it cannot be edited until it is unlocked.
 			</p>
 			<p v-if="noPeers" class="rounded-4 bg-ch-amber-bg px-3 py-2 text-[13px] text-ch-amber-ink">
-				No peers. The peer mapping run picks colleagues of the same department with the same grade, or the grade below it in PMS
-				Settings, and found none. Only the line manager reviews this employee in the 360 review. Choose Edit to add up to 2 peers.
+				No peers. The peer mapping run picks colleagues of the same department with the same grade, the grade below it in PMS
+				Settings, or the same line manager, and found none. Only the line manager reviews this employee in the 360 review. Choose Edit to add up to 2 peers.
 			</p>
 		</template>
 		<template v-if="page.isNew" #before-form>
