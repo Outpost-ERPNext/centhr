@@ -1,5 +1,5 @@
 <template>
-	<div class="flex flex-wrap items-center gap-2 px-5 py-3">
+	<div class="flex flex-wrap items-center gap-2 px-5 pb-2 pt-2.5">
 		<FilterLink :model-value="filters.company" doctype="Company" placeholder="All companies" all-label="All companies" @update:model-value="setCompany" />
 		<FilterLink
 			:model-value="filters.department"

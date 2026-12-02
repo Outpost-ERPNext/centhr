@@ -2,6 +2,7 @@
 	<div class="w-[calc(50%-4px)] sm:w-40">
 		<Combobox
 			v-if="searchable"
+			class="w-full"
 			trigger="button"
 			:model-value="modelValue || ''"
 			:options="selectOptions"

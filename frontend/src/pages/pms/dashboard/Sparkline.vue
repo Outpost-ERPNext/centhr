@@ -1,5 +1,5 @@
 <template>
-	<svg class="mt-1 block h-[30px] w-full" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+	<svg class="block h-[22px] w-full" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
 		<template v-if="points.length > 1">
 			<path :d="area" :fill="color" opacity="0.15" />
 			<polyline :points="line" fill="none" :stroke="color" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />

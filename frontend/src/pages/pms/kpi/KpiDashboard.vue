@@ -8,15 +8,15 @@
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 		<DashboardFilters v-if="filters && filtersShown" v-model="filters" />
-		<p class="px-5 pb-3 text-[13px] text-ch-ink-3" :class="{ 'pt-3': !filtersShown }">Overview of employee KPI performance.</p>
+		<p class="px-5 pb-2.5 text-[12.5px] text-ch-ink-3" :class="{ 'pt-2.5': !filtersShown }">Overview of employee KPI performance.</p>
 
-		<div class="mb-[18px] flex shrink-0 flex-wrap gap-3.5 px-5">
+		<div class="mb-3 flex shrink-0 flex-wrap gap-3 px-5">
 			<ScoreStatCard v-for="card in cards" :key="card.title" v-bind="card" trend :loading="loading" />
 		</div>
 
-		<div class="mb-[18px] flex shrink-0 flex-wrap items-stretch gap-3.5 px-5">
-			<section class="min-w-0 flex-[2_1_480px] rounded-[10px] border border-ch-line bg-ch-surface p-4">
-				<header class="mb-2 flex items-center justify-between">
+		<div class="mb-3 flex shrink-0 flex-wrap items-stretch gap-3 px-5">
+			<section class="min-w-0 flex-[3_1_480px] rounded-[10px] border border-ch-line bg-ch-surface px-4 py-3">
+				<header class="mb-1 flex items-center justify-between">
 					<h3 class="text-[14px] font-semibold text-ch-ink">KPI Score Trend</h3>
 					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-[6px] border border-ch-line bg-ch-surface px-1.5 py-[3px] text-[12.5px] text-ch-ink">
 						<option v-for="months in TREND_CHOICES" :key="months" :value="months">Last {{ months }} Months</option>
@@ -24,8 +24,8 @@
 				</header>
 				<TrendChart :points="trendPoints" label="Avg KPI Score" />
 			</section>
-			<section class="min-w-0 flex-[1_1_320px] rounded-[10px] border border-ch-line bg-ch-surface p-4">
-				<h3 class="mb-2 text-[14px] font-semibold text-ch-ink">Performance Distribution</h3>
+			<section class="min-w-0 flex-[2_1_340px] rounded-[10px] border border-ch-line bg-ch-surface px-4 py-3">
+				<h3 class="mb-2 text-[13.5px] font-semibold text-ch-ink">Performance Distribution</h3>
 				<DonutChart :slices="slices" />
 			</section>
 		</div>
