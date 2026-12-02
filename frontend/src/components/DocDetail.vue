@@ -16,17 +16,29 @@
 								<table class="mt-1 w-full min-w-[480px] text-[13px]">
 									<thead class="text-left text-ch-ink-3">
 										<tr>
+											<th class="w-8 py-1 pr-3 font-normal">No.</th>
 											<th v-for="col in childColumns(field)" :key="col.fieldname" class="py-1 pr-3 font-normal">
 												{{ col.label }}
 											</th>
 										</tr>
 									</thead>
 									<tbody>
-										<tr v-for="row in doc[field.fieldname]" :key="row.name" class="border-t border-ch-line">
-											<td v-for="col in childColumns(field)" :key="col.fieldname" class="py-1 pr-3">
-												{{ cellText(row, col) }}
-											</td>
-										</tr>
+										<template v-for="(row, index) in doc[field.fieldname]" :key="row.name">
+											<tr class="border-t border-ch-line">
+												<td class="py-1 pr-3 tabular-nums text-ch-ink-3">{{ Number(index) + 1 }}</td>
+												<td v-for="col in childColumns(field)" :key="col.fieldname" class="py-1 pr-3">
+													{{ cellText(row, col) }}
+												</td>
+											</tr>
+											<tr v-if="rowDetails(field, row).length">
+												<td />
+												<td :colspan="childColumns(field).length" class="pb-1.5 pr-3 text-[12.5px] text-ch-ink-2">
+													<span v-for="detail in rowDetails(field, row)" :key="detail.label" class="mr-4 whitespace-pre-wrap">
+														<span class="text-ch-ink-3">{{ detail.label }}:</span> {{ detail.value }}
+													</span>
+												</td>
+											</tr>
+										</template>
 									</tbody>
 								</table>
 							</div>
@@ -56,7 +68,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue"
-import { getMeta, NO_VALUE_TYPES, type DocField, type LayoutTab } from "@/data/meta"
+import { getMeta, MAX_TABLE_COLUMNS, NO_VALUE_TYPES, type DocField, type LayoutTab } from "@/data/meta"
 import { stripHtml } from "@/data/api"
 import { evaluateDependsOn } from "@/utils/dependsOn"
 import { displayValue } from "@/utils/format"
@@ -101,11 +113,21 @@ function cellText(row: Record<string, any>, col: DocField) {
 	return typeof value === "string" && /<[a-z]/i.test(value) ? stripHtml(value) : displayValue(value, col.fieldtype)
 }
 
+function childFields(field: DocField) {
+	return (getMeta(field.options || "")?.fields || []).filter((f) => !NO_VALUE_TYPES.includes(f.fieldtype) && !f.hidden)
+}
+
 function childColumns(field: DocField) {
-	const fields = (getMeta(field.options || "")?.fields || []).filter(
-		(f) => !NO_VALUE_TYPES.includes(f.fieldtype) && !f.hidden
-	)
+	const fields = childFields(field)
 	const listed = fields.filter((f) => f.in_list_view)
-	return (listed.length ? listed : fields).slice(0, 6)
+	return (listed.length ? listed : fields).slice(0, MAX_TABLE_COLUMNS)
+}
+
+/** A row's filled fields that have no column, such as its notes, shown under the row. */
+function rowDetails(field: DocField, row: Record<string, any>) {
+	const columns = childColumns(field)
+	return childFields(field)
+		.filter((f) => !columns.includes(f) && f.fieldtype !== "Check" && row[f.fieldname] !== null && row[f.fieldname] !== undefined && row[f.fieldname] !== "")
+		.map((f) => ({ label: f.label, value: cellText(row, f) }))
 }
 </script>

@@ -30,6 +30,11 @@ class KPITemplate(Document):
 				title=_("Weight Limit Exceeded"),
 			)
 
+	@property
+	def remaining_weight(self) -> float:
+		"""What is left of 100 for more KPIs."""
+		return max(100 - sum(flt(row.weight) for row in self.items), 0)
+
 	def on_submit(self):
 		# A migrated template gets its KPI Result from the CentHR site, in the KPI Result tab
 		if not frappe.flags.centhr_migration:

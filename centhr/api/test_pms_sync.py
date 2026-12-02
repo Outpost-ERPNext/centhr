@@ -144,6 +144,9 @@ class TestPmsSync(IntegrationTestCase):
 			(template["employee"], template["department"], template["docstatus"]), (ANN, SITE_DEPARTMENT, 1)
 		)
 		self.assertNotIn("company", template)
+		# The site keeps the weight left over, not the total, and calls a template in use Active
+		self.assertEqual((template["total_weight"], template["status"]), (0, "Active"))
+		self.assertNotIn("remaining_weight", template)
 		# The site made a draft result when the template was submitted; that one is filled in, not a second
 		(sent,) = self.on_site("KPI Result")
 		self.assertEqual(

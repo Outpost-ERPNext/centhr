@@ -94,7 +94,7 @@
 import { computed, reactive } from "vue"
 import { Button } from "frappe-ui"
 import { stripHtml } from "@/data/api"
-import { getMeta, NO_VALUE_TYPES, type DocField } from "@/data/meta"
+import { getMeta, MAX_TABLE_COLUMNS, NO_VALUE_TYPES, type DocField } from "@/data/meta"
 import { displayValue } from "@/utils/format"
 import FieldControl from "./FieldControl.vue"
 
@@ -118,7 +118,7 @@ const fields = computed(() =>
 )
 const columns = computed(() => {
 	const listed = fields.value.filter((f) => f.in_list_view)
-	return (listed.length ? listed : fields.value).slice(0, 6)
+	return (listed.length ? listed : fields.value).slice(0, MAX_TABLE_COLUMNS)
 })
 /** Fields that have no column, shown when a row is expanded. */
 const moreFields = computed(() => fields.value.filter((f) => !columns.value.includes(f)))

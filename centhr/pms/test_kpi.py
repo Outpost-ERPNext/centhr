@@ -8,7 +8,14 @@ from centhr.pms import kpi
 from centhr.pms.kpi_dashboard import KpiOverview, get_distribution
 from centhr.pms.overall import get_overall_trend
 from centhr.pms.period import KpiMonth
-from centhr.pms.scoring import kpi_remark, score_kpi_result
+from centhr.pms.scoring import (
+	average_rating,
+	kpi_remark,
+	overall_score,
+	rating_score,
+	review_score,
+	score_kpi_result,
+)
 from centhr.pms.testing import (
 	KPI_ITEMS,
 	get_fiscal_year_2031,
@@ -68,6 +75,41 @@ class TestKpiScoring(IntegrationTestCase):
 		# Between two bands
 		self.assertEqual(kpi_remark(50.5, bands), "Good Performance")
 
+	def test_reference_sheet(self):
+		"""The worked example HR scores by hand: three months of KPIs, a line manager's and a peer's
+		review, and KPI 70% / 360 30%."""
+		months = [
+			[
+				row(target=100, achieved=10, polarity="Negative", weight=33),
+				row(target=95, achieved=11.05, weight=15),
+				row(target=1, polarity="Negative", weight=12, not_measured=1),
+				row(target=15, achieved=25, weight=25),
+				row(target=5, achieved=12, weight=15),
+			],
+			[
+				row(target=200, achieved=250, weight=20),
+				row(target=60, achieved=70, polarity="Negative", weight=80),
+			],
+			[
+				row(target=500, achieved=400, polarity="Negative", weight=50),
+				row(target=10, achieved=5, weight=50),
+			],
+		]
+
+		scores = [score_kpi_result(rows) for rows in months]
+		self.assertEqual(scores, [74.74, 88.57, 75])
+		self.assertEqual([r.weighted_score for r in months[0]], [33, 1.74, 0, 25, 15])
+		kpi_score = round(sum(scores) / len(scores), 2)
+		self.assertEqual(kpi_score, 79.44)
+
+		line_manager = rating_score(average_rating([3, 3, 3]), 60)
+		peer = rating_score(average_rating([5, 5, 5]), 40)
+		self.assertEqual((line_manager, peer), (36, 40))
+		self.assertEqual(review_score([(line_manager, 60), (peer, 40)]), 76)
+
+		settings = frappe._dict(overall_kpi_weight=70, overall__360_weight=30)
+		self.assertEqual(overall_score(kpi_score, 76, settings), 78.41)
+
 
 class TestKpiCycle(IntegrationTestCase):
 	@classmethod
@@ -120,6 +162,11 @@ class TestKpiCycle(IntegrationTestCase):
 
 		with self.assertRaises(frappe.ValidationError):
 			self.make_template(month="May", items=items, submit=False)
+
+	def test_total_and_remaining_weight(self):
+		template = self.make_template(month="May", items=ITEMS[:1], submit=False)
+
+		self.assertEqual((template.total_weight, template.as_dict().remaining_weight), (60, 40))
 
 	def test_frozen_month_cannot_change(self):
 		frappe.db.set_value("PMS Settings", self.company, "kpi_freeze_day", 2)

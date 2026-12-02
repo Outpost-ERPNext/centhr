@@ -74,6 +74,13 @@ def send_outcome_as_pip(doc, payload: dict) -> None:
 	payload["pip"] = 1 if doc.outcome == "PIP" else 0
 
 
+def send_template_as_kept_there(doc, payload: dict) -> None:
+	"""The company site's Total Weight field is labelled Remaining Weight and keeps what is left of
+	100, and its Status is Active once the template is in use."""
+	payload["total_weight"] = doc.remaining_weight
+	payload["status"] = "Active" if doc.docstatus == 1 else "Draft"
+
+
 PERIOD = ("fiscal_year", "quarter")
 SHAPES = {
 	"KPI UOM": Shape(key=("name",)),
@@ -96,7 +103,8 @@ SHAPES = {
 		key=("employee", "fiscal_year", "month"),
 		employees=("employee", "reviewer"),
 		departments=("department",),
-		exclude=("company",),
+		exclude=("company", "remaining_weight"),
+		prepare=send_template_as_kept_there,
 	),
 	"KPI Result": Shape(
 		key=("employee", "fiscal_year", "month"),

@@ -52,6 +52,8 @@ export interface LayoutTab {
 /** Field types that only shape the layout and never hold a value. */
 export const LAYOUT_TYPES = ["Tab Break", "Section Break", "Column Break"]
 export const NO_VALUE_TYPES = [...LAYOUT_TYPES, "HTML", "Button", "Image", "Fold", "Heading"]
+// A child table shows at most this many of its "In List View" fields as columns
+export const MAX_TABLE_COLUMNS = 9
 
 const cache = reactive<Record<string, DocTypeMeta>>({})
 const pending: Record<string, Promise<void>> = {}

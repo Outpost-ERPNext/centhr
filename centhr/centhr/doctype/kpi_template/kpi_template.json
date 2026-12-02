@@ -17,6 +17,7 @@
   "kpis_section",
   "items",
   "total_weight",
+  "remaining_weight",
   "amended_from"
  ],
  "fields": [
@@ -113,6 +114,14 @@
    "read_only": 1
   },
   {
+   "fieldname": "remaining_weight",
+   "fieldtype": "Float",
+   "label": "Remaining Weight",
+   "is_virtual": 1,
+   "read_only": 1,
+   "description": "What is left of 100 for more KPIs."
+  },
+  {
    "fieldname": "amended_from",
    "fieldtype": "Link",
    "label": "Amended From",
@@ -124,7 +133,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-23 12:00:00.000000",
+ "modified": "2026-12-02 20:19:49.886264",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "KPI Template",
