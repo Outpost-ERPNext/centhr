@@ -33,6 +33,8 @@ export function isRequired(field: DocField, doc: Record<string, any>) {
 
 export function isReadOnly(field: DocField, doc: Record<string, any>) {
 	if (field.read_only) return true
+	// Frappe refuses a change to it once the record is saved, so the form does not offer one
+	if (field.set_only_once && doc.creation) return true
 	if (doc.docstatus === 1 && !field.allow_on_submit) return true
 	if (doc.docstatus === 2) return true
 	return field.read_only_depends_on ? evaluateDependsOn(field.read_only_depends_on, doc) : false

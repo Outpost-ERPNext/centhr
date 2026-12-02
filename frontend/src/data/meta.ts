@@ -8,6 +8,8 @@ export interface DocField {
 	options?: string
 	reqd?: 0 | 1
 	read_only?: 0 | 1
+	/** Can be set while the record is new, and never changed after it is saved. */
+	set_only_once?: 0 | 1
 	hidden?: 0 | 1
 	default?: string
 	depends_on?: string
