@@ -44,14 +44,21 @@ export interface BuildOutcome {
 	skipped: { employee: string; employee_name: string; reason: string }[]
 }
 
-export function createQuestionnaires(scope: QuarterScope, questions: FormQuestion[], designation: string | null, preview: boolean) {
+/** Who gets the questions within the scope: one designation, or one employee. */
+export interface QuestionnaireTarget {
+	designation?: string
+	employee?: string
+}
+
+export function createQuestionnaires(scope: QuarterScope, questions: FormQuestion[], target: QuestionnaireTarget, preview: boolean) {
 	return api<BuildOutcome>(`${METHOD}.create_questionnaires`, {
 		company: scope.company,
 		fiscal_year: scope.fiscalYear,
 		quarter: scope.quarter,
 		questions,
 		departments: scope.department ? [scope.department] : undefined,
-		designation: designation || undefined,
+		designation: target.designation || undefined,
+		employee: target.employee || undefined,
 		preview: preview ? 1 : 0,
 	})
 }

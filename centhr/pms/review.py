@@ -14,7 +14,7 @@ SAVEPOINT = "pms_close_questionnaire"
 
 class QuestionnaireBuilder:
 	"""Create PMS Form: gives the chosen questions to every eligible employee of the departments that
-	take part in the quarter's 360 review. An employee is eligible once they have a submitted KPI
+	take part in the quarter's 360 review, or to one of them. An employee is eligible once they have a submitted KPI
 	Result in the quarter. An open questionnaire gets the questions it does not have yet."""
 
 	def __init__(
@@ -25,12 +25,14 @@ class QuestionnaireBuilder:
 		questions: list[dict],
 		departments: list[str] | None = None,
 		designation: str | None = None,
+		employee: str | None = None,
 	):
 		self.company = company
 		self.fiscal_year = fiscal_year
 		self.quarter = quarter
 		self.questions = self.clean(questions)
 		self.designation = designation
+		self.employee = employee
 		self.departments = self.get_departments(departments)
 		self.outcome = frappe._dict(created=[], updated=[], skipped=[])
 
@@ -88,6 +90,8 @@ class QuestionnaireBuilder:
 		filters = {"company": self.company, "status": "Active", "department": ["in", self.departments]}
 		if self.designation:
 			filters["designation"] = self.designation
+		if self.employee:
+			filters["name"] = self.employee
 		return frappe.get_all(
 			"Employee",
 			filters=filters,

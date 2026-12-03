@@ -139,6 +139,15 @@ class TestReviewCycle(IntegrationTestCase):
 		).pms_questionnaire_list
 		self.assertEqual([row.question for row in questions], [q["question"] for q in QUESTIONS])
 
+	def test_one_employee_can_be_chosen(self):
+		team = self.make_team("One")
+
+		outcome = review.QuestionnaireBuilder(
+			self.company, self.fiscal_year, QUARTER, QUESTIONS, [team.department], employee=team.ann.name
+		).run(preview=True)
+
+		self.assertEqual((outcome.created, outcome.skipped), ([team.ann.name], []))
+
 	def test_an_open_questionnaire_gets_only_the_new_questions(self):
 		team = self.make_team("More")
 		self.build(team)

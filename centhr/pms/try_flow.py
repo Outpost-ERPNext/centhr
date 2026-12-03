@@ -15,13 +15,19 @@ do on the screens, in the same order, through CentHR's own code:
 7. The questionnaires closed, which asks each employee's line manager and peers for a review.
 
 It then lists who has to review whom: log in as one of them, open CentHR > My Reviews and give the
-review. Records that exist already are reused, so it can run again.
+review. Records that exist already are reused, so it can run again: a questionnaire that is open
+again is closed, with the peers the mapping finds now.
+
+With 'logins': True, each team member without a user gets a test login (<employee id>@centhr.test,
+role Employee) with the 'password' given, linked as the employee's User ID. Only the team gets one,
+never a reviewer outside it.
 
     bench --site centhr.com execute centhr.pms.try_flow.run --kwargs "{'company': 'MPLIFY Limited', 'department': 'Test Dept - MPL'}"
 
 That is a dry run: it shows what it would do and rolls it back. Add 'commit': True to keep it.
-Other keys: 'manager' (an Employee ID), 'fiscal_year', 'month' (Jan to Dec), and 'sync': True to
-also send the records to the company site when "Send PMS Records" is ticked for it.
+Other keys: 'manager' (an Employee ID), 'fiscal_year', 'month' (Jan to Dec), 'logins' and
+'password', and 'sync': True to also send the records to the company site when "Send PMS Records"
+is ticked for it.
 """
 
 import frappe
@@ -38,6 +44,7 @@ QUESTIONS = [
 ]
 WEIGHTS = {"superior_weight": 60, "peers_weight": 40}
 MAX_REPORTS = 3
+LOGIN_DOMAIN = "centhr.test"
 
 
 class Stop(Exception):
@@ -52,6 +59,8 @@ def run(
 	month: str | None = None,
 	commit: bool = False,
 	sync: bool = False,
+	logins: bool = False,
+	password: str | None = None,
 ) -> None:
 	"""Walk one team through the PMS flow. Without `commit` everything is rolled back."""
 	frappe.set_user("Administrator")
@@ -62,6 +71,8 @@ def run(
 		fiscal_year=fiscal_year,
 		month=month,
 		sync=sync,
+		logins=logins,
+		password=password,
 	)
 	try:
 		Flow(args).run()
@@ -115,6 +126,8 @@ class Flow:
 		self.step("6. 360 setup", self.ensure_360_setup)
 		self.step("7. Questionnaires", self.make_questionnaires)
 		self.step("8. Close questionnaires", self.close_questionnaires)
+		if self.args.logins:
+			self.step("9. Test logins", self.make_logins)
 		self.report()
 
 	def step(self, title: str, action):
@@ -125,6 +138,8 @@ class Flow:
 	# Inputs
 
 	def check_inputs(self):
+		if self.args.logins and not self.args.password:
+			raise Stop("give a 'password' for the test logins.")
 		if not frappe.db.exists("Company", self.company):
 			raise Stop(f"there is no company {self.company!r}.")
 		if frappe.db.get_value("Department", self.department, "company") != self.company:
@@ -347,6 +362,31 @@ class Flow:
 		say(f"  closed {len(outcome.closed)}")
 		for failed in outcome.failed:
 			say(f"  could not close {failed['questionnaire']}: {failed['error']}")
+
+	# 9. Logins
+
+	def make_logins(self):
+		"""A login for each team member who has none. The Employee is changed with set_value, so the
+		change is not sent to the company site."""
+		for employee in self.team:
+			user = frappe.db.get_value("Employee", employee.name, "user_id")
+			if user:
+				say(f"  {employee.employee_name}: has login {user}")
+				continue
+			email = f"{employee.name.lower()}@{LOGIN_DOMAIN}"
+			if not frappe.db.exists("User", email):
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": email,
+						"first_name": employee.employee_name,
+						"send_welcome_email": 0,
+						"new_password": self.args.password,
+						"roles": [{"role": "Employee"}],
+					}
+				).insert(ignore_permissions=True)
+			frappe.db.set_value("Employee", employee.name, "user_id", email)
+			say(f"  {employee.employee_name}: login {email}")
 
 	# What to do next
 

@@ -132,13 +132,14 @@ def create_questionnaires(
 	departments: list[str] | str | None = None,
 	designation: str | None = None,
 	preview: bool | int = False,
+	employee: str | None = None,
 ) -> dict:
-	"""Create PMS Form: give the questions to the eligible employees. With `preview`, only report who
+	"""Create PMS Form: give the questions to the eligible employees, or to one employee. With `preview`, only report who
 	would get them and who is skipped, and why."""
 	frappe.has_permission(review.QUESTIONNAIRE, "create", throw=True)
 	frappe.has_permission("Company", "read", doc=company, throw=True)
 	builder = review.QuestionnaireBuilder(
-		company, fiscal_year, quarter, parse(questions), parse(departments), designation
+		company, fiscal_year, quarter, parse(questions), parse(departments), designation, employee
 	)
 	return builder.run(preview=bool(int(preview)))
 

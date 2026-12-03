@@ -3,12 +3,13 @@
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 		<QuarterScopeBar v-model="scope" company-required>
-			<FilterLink v-model="designation" doctype="Designation" placeholder="All designations" />
+			<FilterLink v-model="designation" doctype="Designation" placeholder="All designations" all-label="All designations" />
+			<FilterLink v-model="employee" doctype="Employee" placeholder="All employees" all-label="All employees" :filters="employeeFilters" />
 		</QuarterScopeBar>
 
 		<p class="px-5 text-[13px] text-ch-ink-3">
-			Choose the questions for the quarter's 360 review. Every active employee of the chosen departments who has a submitted KPI Result in
-			the quarter gets a questionnaire with them. Employees who have an open questionnaire get the questions they do not have yet.
+			Choose the questions for the quarter's 360 review. Every active employee of the chosen departments, or the one employee chosen, who has
+			a submitted KPI Result in the quarter gets a questionnaire with them. Employees who have an open questionnaire get the questions they do not have yet.
 		</p>
 
 		<div class="grid grid-cols-1 gap-4 p-5 lg:grid-cols-2">
@@ -94,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { Button, Checkbox, dialog, toast } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
 import FilterLink from "@/components/FilterLink.vue"
@@ -113,6 +114,18 @@ interface BankQuestion {
 
 const scope = ref<QuarterScope>({ fiscalYear: "", quarter: "", company: "", department: "" })
 const designation = ref("")
+const employee = ref("")
+// The employees offered are those of the company, department and designation chosen
+const employeeFilters = computed(() => ({
+	status: "Active",
+	...(scope.value.company && { company: scope.value.company }),
+	...(scope.value.department && { department: scope.value.department }),
+	...(designation.value && { designation: designation.value }),
+}))
+// An employee chosen before a wider choice changed may no longer be part of it
+watch(employeeFilters, (now, before) => {
+	if (JSON.stringify(now) !== JSON.stringify(before)) employee.value = ""
+})
 const search = ref("")
 const custom = ref("")
 const bank = ref<BankQuestion[]>([])
@@ -158,7 +171,9 @@ const outcomeTitle = computed(() => (wasPreview.value ? "What would happen" : "D
 function confirmCreate() {
 	dialog.confirm({
 		title: "Create questionnaires",
-		message: `Give these ${chosen.value.length} questions to the eligible employees of ${scope.value.department || scope.value.company} for ${scope.value.quarter} ${scope.value.fiscalYear}?`,
+		message: employee.value
+			? `Give these ${chosen.value.length} questions to ${employee.value} for ${scope.value.quarter} ${scope.value.fiscalYear}?`
+			: `Give these ${chosen.value.length} questions to the eligible employees of ${scope.value.department || scope.value.company} for ${scope.value.quarter} ${scope.value.fiscalYear}?`,
 		confirmLabel: "Create",
 		onConfirm: () => run(false),
 	})
@@ -167,7 +182,7 @@ function confirmCreate() {
 async function run(preview: boolean) {
 	busy.value = preview ? "preview" : "create"
 	try {
-		outcome.value = await createQuestionnaires(scope.value, chosen.value, designation.value, preview)
+		outcome.value = await createQuestionnaires(scope.value, chosen.value, { designation: designation.value, employee: employee.value }, preview)
 		wasPreview.value = preview
 		if (!preview) toast.success(`${outcome.value.created.length} questionnaires created, ${outcome.value.updated.length} updated`)
 	} finally {
