@@ -17,9 +17,21 @@
 		noun="template"
 		@clear="list.clearFilters"
 	>
+		<FilterLink
+			:model-value="list.state.filters.company"
+			doctype="Company"
+			placeholder="All companies"
+			all-label="All companies"
+			@update:model-value="setCompany"
+		/>
 		<FilterLink v-model="list.state.filters.fiscal_year" doctype="Fiscal Year" placeholder="Fiscal year" />
 		<FilterSelect v-model="list.state.filters.month" :options="MONTHS" placeholder="Month" />
-		<FilterLink v-model="list.state.filters.department" doctype="Department" placeholder="Department" :filters="{ is_group: 0 }" />
+		<FilterLink
+			v-model="list.state.filters.department"
+			doctype="Department"
+			placeholder="Department"
+			:filters="list.state.filters.company ? { company: list.state.filters.company, is_group: 0 } : { is_group: 0 }"
+		/>
 		<FilterSelect
 			v-model="list.state.filters.docstatus"
 			:options="[
@@ -107,7 +119,7 @@ const list = useDocList({
 	defaultSort: { field: "creation", order: "desc" },
 	buildFilters: (state) => {
 		const filters: Filter[] = []
-		for (const field of ["fiscal_year", "month", "department"]) {
+		for (const field of ["company", "fiscal_year", "month", "department"]) {
 			if (state.filters[field]) filters.push([field, "=", state.filters[field]])
 		}
 		if (state.filters.docstatus) filters.push(["docstatus", "=", Number(state.filters.docstatus)])
@@ -116,6 +128,12 @@ const list = useDocList({
 })
 
 const hasFilters = computed(() => !!list.state.search || Object.values(list.state.filters).some(Boolean))
+
+// A department belongs to one company: choosing another company clears the department
+function setCompany(company: string) {
+	list.state.filters.company = company
+	list.state.filters.department = ""
+}
 
 const bulkOpen = ref(false)
 const copyOpen = ref(false)
