@@ -19,6 +19,8 @@ export interface DocField {
 	in_standard_filter?: 0 | 1
 	allow_on_submit?: 0 | 1
 	fetch_from?: string
+	/** Fetched only into an empty field. */
+	fetch_if_empty?: 0 | 1
 	description?: string
 	collapsible?: 0 | 1
 	permlevel?: number

@@ -138,6 +138,18 @@ async function loadWarnings() {
 // After a save or submit the warnings change, or go away
 watch(() => `${page.doc.value.modified}|${page.docstatus.value}`, loadWarnings)
 
+// The server sets the line manager on save; the form shows who it will be once the employee is known
+watch(
+	() => page.doc.value.employee,
+	async (employee) => {
+		if (!page.editing.value || page.docstatus.value !== 0) return
+		const manager = employee
+			? await api<string | null>("centhr.api.attendance.get_line_manager", { employee }, { silent: true }).catch(() => null)
+			: null
+		if (page.doc.value.employee === employee) page.doc.value.line_manager = manager
+	}
+)
+
 /** The Desk form fills the shift from the employee's shift assignment on the start date when it is empty. */
 async function onChange(fieldname: string) {
 	const d = page.doc.value

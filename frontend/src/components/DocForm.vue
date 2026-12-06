@@ -102,6 +102,7 @@
 import { computed, ref, watch } from "vue"
 import { Button } from "frappe-ui"
 import { needsPromptName } from "@/data/doc"
+import { fetchLinked } from "@/data/fetchFrom"
 import { getLayout, getMeta, NO_VALUE_TYPES, type DocField, type LayoutSection } from "@/data/meta"
 import { evaluateDependsOn, isReadOnly, isRequired } from "@/utils/dependsOn"
 import ChildTable from "./fields/ChildTable.vue"
@@ -215,5 +216,6 @@ function setValue(fieldname: string, value: any) {
 	// eslint-disable-next-line vue/no-mutating-props
 	props.doc[fieldname] = value
 	emit("change", fieldname, value)
+	fetchLinked(props.doctype, props.doc, fieldname)
 }
 </script>

@@ -9,7 +9,7 @@ from frappe.utils import add_months, flt, getdate, today
 from frappe.utils.xlsxutils import build_xlsx_response
 
 from centhr.payroll_dashboard import payment_request
-from centhr.payroll_dashboard.scope import Scope
+from centhr.payroll_dashboard.scope import SLIP_FIELDS, Scope
 
 DUE_SOON_DAYS = 7
 OPEN_STATES = (payment_request.PENDING, payment_request.APPROVED)
@@ -183,8 +183,12 @@ class ObligationBreakdown:
 		return {
 			"obligation": self.obligation.name,
 			"obligation_name": self.obligation.obligation_name,
+			# The schedule's period: the cycle the slips and the ledger are read for
+			"from_date": self.scope.from_date,
+			"to_date": self.scope.to_date,
 			"components": self.components,
 			"rows": rows,
+			"employees": len(rows),
 			"total": total,
 			"payable": payable,
 			# Booked to the liability account without a salary slip, such as a manual journal
@@ -192,7 +196,13 @@ class ObligationBreakdown:
 		}
 
 	def get_rows(self) -> list[dict]:
-		slips = {slip.name: slip for slip in self.scope.get_slips() if slip.docstatus == 1}
+		"""One row per contributing employee; one who was paid in more than one payroll run of the
+		cycle has each of those slips listed."""
+		slips = {
+			slip.name: slip
+			for slip in self.scope.get_slips([*SLIP_FIELDS, "designation"])
+			if slip.docstatus == 1
+		}
 		if not slips or not self.components:
 			return []
 		lines = frappe.get_all(
@@ -208,32 +218,44 @@ class ObligationBreakdown:
 		for line in lines:
 			slip = slips[line.parent]
 			row = rows.setdefault(
-				slip.name,
+				slip.employee,
 				{
 					"employee": slip.employee,
 					"employee_name": slip.employee_name,
 					"department": slip.department,
-					"salary_slip": slip.name,
+					"designation": slip.designation,
+					"salary_slips": [],
 					"currency": slip.currency,
 					"components": {},
 					"amount": 0.0,
 				},
 			)
+			if slip.name not in row["salary_slips"]:
+				row["salary_slips"].append(slip.name)
 			row["components"][line.salary_component] = (
 				row["components"].get(line.salary_component, 0) + flt(line.amount)
 			)
 			row["amount"] += flt(line.amount)
-		return sorted(rows.values(), key=lambda row: row["employee"])
+		return sorted(rows.values(), key=lambda row: -row["amount"])
 
 	def export(self) -> None:
 		result = self.run()
-		header = ["Employee ID", "Employee Name", "Department", "Salary Slip", *self.components, "Total"]
+		header = [
+			"Employee ID",
+			"Employee Name",
+			"Designation",
+			"Department",
+			"Salary Slips",
+			*self.components,
+			"Total",
+		]
 		data = [
 			[
 				row["employee"],
 				row["employee_name"],
+				row["designation"],
 				row["department"],
-				row["salary_slip"],
+				", ".join(row["salary_slips"]),
 				*[row["components"].get(component, 0) for component in self.components],
 				row["amount"],
 			]

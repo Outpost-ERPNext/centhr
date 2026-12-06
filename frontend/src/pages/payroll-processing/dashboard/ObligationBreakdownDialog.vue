@@ -1,16 +1,31 @@
 <template>
 	<Dialog :open="!!obligation" :title="`${obligation?.obligation_name || ''}: employee breakdown`" size="4xl" @update:open="(value: boolean) => !value && $emit('close')">
 		<div v-if="breakdown" class="flex flex-col gap-3 text-[13px]">
-			<div class="grid grid-cols-3 gap-2">
+			<p class="text-ch-ink-2">
+				Schedule period: <span class="font-medium text-ch-ink">{{ formatDate(breakdown.from_date) }} to {{ formatDate(breakdown.to_date) }}</span>
+			</p>
+			<div class="grid grid-cols-2 gap-2 lg:grid-cols-5">
 				<StatCard label="From salary slips" :value="money(breakdown.total)" />
 				<StatCard label="Booked without a slip" :value="money(breakdown.difference)" :tone="breakdown.difference ? 'amber' : undefined" />
 				<StatCard label="Payable in the period" :value="money(breakdown.payable)" />
+				<StatCard label="Contributing employees" :value="formatNumber(breakdown.employees)" />
+				<StatCard label="Avg / employee" :value="money(breakdown.employees ? breakdown.total / breakdown.employees : 0)" />
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
-				<p class="mr-auto text-ch-ink-3">
+				<p class="mr-auto min-w-0 flex-1 basis-64 text-ch-ink-3">
 					<template v-if="breakdown.components.length">Salary components booked to the liability account: {{ breakdown.components.join(", ") }}.</template>
 					<template v-else>No salary component is booked to this obligation's liability account, so nothing comes from salary slips.</template>
 				</p>
+				<div class="relative w-60">
+					<span class="lucide-search pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ch-ink-3" />
+					<input
+						v-model="search"
+						type="search"
+						placeholder="Search by name, ID, department…"
+						aria-label="Search employees"
+						class="h-7 w-full rounded-3 border-0 bg-ch-subtle pl-7 pr-2 text-[13px] text-ch-ink placeholder:text-ch-ink-4 focus:ring-2 focus:ring-[var(--ch-line-2)]"
+					/>
+				</div>
 				<Button icon-left="lucide-file-spreadsheet" label="Export (Excel)" :disabled="!breakdown.rows.length" :loading="exporting" @click="exportRows" />
 			</div>
 			<div class="max-h-[50vh] overflow-auto rounded-4 border border-ch-line">
@@ -18,40 +33,52 @@
 					<thead class="sticky top-0 z-[1] bg-ch-subtle text-ch-ink-3">
 						<tr>
 							<th class="px-3 py-2 font-normal">Employee</th>
+							<th class="px-3 py-2 font-normal">Department</th>
 							<th class="px-3 py-2 font-normal">Salary slip</th>
 							<th v-for="component in breakdown.components" :key="component" class="px-3 py-2 text-right font-normal">{{ component }}</th>
 							<th class="px-3 py-2 text-right font-normal">Total</th>
 						</tr>
 					</thead>
 					<tbody>
-						<tr v-for="row in breakdown.rows" :key="row.salary_slip" class="border-t border-ch-line">
+						<tr v-for="row in shownRows" :key="row.employee" class="border-t border-ch-line">
 							<td class="px-3 py-1.5">
 								<div class="font-medium text-ch-ink">{{ row.employee_name }}</div>
-								<div class="text-[12px] text-ch-ink-3">{{ [row.employee, row.department].filter(Boolean).join(" · ") }}</div>
+								<div class="text-[12px] text-ch-ink-3">{{ [row.employee, row.designation].filter(Boolean).join(" · ") }}</div>
 							</td>
 							<td class="px-3 py-1.5">
-								<RouterLink :to="routeFor('Salary Slip', row.salary_slip)!" class="text-ch-primary hover:underline">{{ row.salary_slip }}</RouterLink>
+								<div class="text-ch-ink-2">{{ row.department || "—" }}</div>
+								<span v-if="row.salary_slips.length > 1" class="rounded-full bg-ch-green-bg px-2 py-0.5 text-[11px] font-medium text-ch-green-ink">
+									{{ row.salary_slips.length }} payroll runs
+								</span>
+							</td>
+							<td class="px-3 py-1.5">
+								<div class="flex flex-col">
+									<RouterLink v-for="slip in row.salary_slips" :key="slip" :to="routeFor('Salary Slip', slip)!" class="text-ch-primary hover:underline">{{ slip }}</RouterLink>
+								</div>
 							</td>
 							<td v-for="component in breakdown.components" :key="component" class="px-3 py-1.5 text-right tabular-nums">{{ money(row.components[component] || 0) }}</td>
 							<td class="px-3 py-1.5 text-right font-medium tabular-nums">{{ money(row.amount) }}</td>
 						</tr>
-						<tr v-if="!breakdown.rows.length">
-							<td :colspan="breakdown.components.length + 3" class="px-3 py-6 text-center text-ch-ink-3">No submitted salary slip of this cycle carries these components</td>
+						<tr v-if="!shownRows.length">
+							<td :colspan="breakdown.components.length + 4" class="px-3 py-6 text-center text-ch-ink-3">
+								{{ breakdown.rows.length ? "No employee matches the search" : "No submitted salary slip of this cycle carries these components" }}
+							</td>
 						</tr>
 					</tbody>
 				</table>
 			</div>
+			<p class="text-ch-ink-3">Showing {{ shownRows.length }} of {{ breakdown.rows.length }} employees</p>
 		</div>
 		<div v-else class="flex justify-center py-10"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
 	</Dialog>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue"
+import { computed, ref, watch } from "vue"
 import { Button, Dialog, LoadingIndicator } from "frappe-ui"
 import StatCard from "@/components/StatCard.vue"
 import { exportObligationBreakdown, getObligationBreakdown, type Obligation, type ObligationBreakdown, type Scope } from "@/data/payrollDashboard"
-import { formatCurrency } from "@/utils/format"
+import { formatCurrency, formatDate, formatNumber } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
 
 /** Who an obligation's liability of the cycle comes from, by the salary components booked to its account. */
@@ -60,10 +87,17 @@ defineEmits<{ close: [] }>()
 
 const breakdown = ref<ObligationBreakdown | null>(null)
 const exporting = ref(false)
+const search = ref("")
+const shownRows = computed(() => {
+	const term = search.value.trim().toLowerCase()
+	const rows = breakdown.value?.rows || []
+	return term ? rows.filter((r) => [r.employee, r.employee_name, r.department, r.designation].some((v) => v?.toLowerCase().includes(term))) : rows
+})
 watch(
 	() => props.obligation,
 	async (obligation) => {
 		breakdown.value = null
+		search.value = ""
 		if (obligation) breakdown.value = await getObligationBreakdown(obligation.name, props.scope)
 	},
 	{ immediate: true }

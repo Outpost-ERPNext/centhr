@@ -15,6 +15,10 @@ export interface PayrollRun {
 	payment_account: string | null
 	error_message: string | null
 	payouts: { name: string; docstatus: number }[]
+	/** The run's salary slips the user may read. */
+	slip_counts: { total: number; draft: number; submitted: number }
+	/** The journal entries that booked the salaries and the employer contributions. */
+	accruals: { name: string; docstatus: number; title: string | null }[]
 	/** The newest payment request of the run, whatever its state. */
 	payment_request: PaymentRequest | null
 	has_withheld_salaries: boolean

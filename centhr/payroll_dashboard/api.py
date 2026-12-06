@@ -9,6 +9,7 @@ from centhr.payroll_dashboard import (
 	audit,
 	auto_attendance,
 	compliance,
+	mark_attendance,
 	master_sheet,
 	payment_request,
 	processing,
@@ -115,6 +116,19 @@ def mark_auto_attendance(from_date: str, to_date: str, company: str | None = Non
 	return auto_attendance.mark(Scope.make(from_date, to_date, company))
 
 
+@frappe.whitelist()
+def get_attendance_days(employee: str, from_date: str, to_date: str) -> list[dict]:
+	"""The employee's working days of the cycle without attendance or marked Absent."""
+	frappe.has_permission("Attendance", "read", throw=True)
+	return mark_attendance.AttendanceCorrection(employee, Scope.make(from_date, to_date)).get_days()
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_employee_attendance(employee: str, from_date: str, to_date: str, days: list[dict] | str) -> dict:
+	"""Mark each of `days` ({date, status}); a day marked Absent is amended to the new status."""
+	return mark_attendance.AttendanceCorrection(employee, Scope.make(from_date, to_date)).mark(parse(days))
+
+
 @frappe.whitelist(methods=["POST"])
 def send_payroll_reminders(
 	from_date: str, to_date: str, company: str | None = None, employees: list[str] | str | None = None
@@ -134,8 +148,9 @@ def get_advances(from_date: str, to_date: str, company: str | None = None) -> di
 
 
 @frappe.whitelist(methods=["POST"])
-def recover_advance(advance: str, salary_component: str, payroll_date: str) -> str:
-	return advances.recover_advance(advance, salary_component, payroll_date)
+def recover_advance(advance: str, salary_component: str, payroll_date: str, amount: float | None = None) -> str:
+	"""Deduct the advance in the cycle of `payroll_date`: all that is unrecovered, or `amount` of it."""
+	return advances.recover_advance(advance, salary_component, payroll_date, amount)
 
 
 @frappe.whitelist(methods=["POST"])

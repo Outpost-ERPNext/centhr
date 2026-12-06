@@ -29,11 +29,13 @@ class AttendanceSummary:
 		names = [e.name for e in employees]
 		marks = self.get_marks(names)
 		pending = self.get_pending(names)
+		checkins = self.get_checkin_days(names)
 		return {
-			e.name: self.summarize_one(e, marks.get(e.name, {}), pending.get(e.name, {})) for e in employees
+			e.name: self.summarize_one(e, marks.get(e.name, {}), pending.get(e.name, {}), checkins.get(e.name, set()))
+			for e in employees
 		}
 
-	def summarize_one(self, employee, marks: dict, pending: dict) -> dict:
+	def summarize_one(self, employee, marks: dict, pending: dict, checkins: set) -> dict:
 		holidays = self.get_holidays(employee.name)
 		start = max(self.scope.from_date, getdate(employee.date_of_joining or self.scope.from_date))
 		end = min(self.scope.to_date, getdate(employee.relieving_date or self.scope.to_date))
@@ -53,12 +55,15 @@ class AttendanceSummary:
 				waiting[pending[day]] += 1
 			else:
 				unmarked += 1
+		# Checked in, yet without attendance or marked Absent: the check-in never became attendance
+		mismatch = sum(1 for day in working if day in checkins and marks.get(day, "absent") == "absent")
 		paid_days = counts["present"] + counts["work_from_home"] + counts["paid_leave"] + counts["half_day"] * 0.5
 		return {
 			**counts,
 			**waiting,
 			"working_days": len(working),
 			"unmarked": unmarked,
+			"checkin_mismatch": mismatch,
 			"holidays": len([d for d in days_between(start, end) if d in holidays]),
 			"paid_days": paid_days,
 		}
@@ -106,6 +111,22 @@ class AttendanceSummary:
 				start, end = max(row.from_date, self.scope.from_date), min(row.to_date, self.scope.to_date)
 				pending[row.employee].update(dict.fromkeys(days_between(start, end), kind))
 		return pending
+
+	def get_checkin_days(self, employees: list[str]) -> dict[str, set]:
+		"""The days each employee checked in on."""
+		days: dict[str, set] = defaultdict(set)
+		if not employees:
+			return days
+		for row in frappe.get_all(
+			"Employee Checkin",
+			filters={
+				"employee": ["in", employees],
+				"time": ["between", [self.scope.from_date, add_days(self.scope.to_date, 1)]],
+			},
+			fields=["employee", "time"],
+		):
+			days[row.employee].add(getdate(row.time))
+		return days
 
 	def kind(self, row) -> str:
 		if row.status == "On Leave":

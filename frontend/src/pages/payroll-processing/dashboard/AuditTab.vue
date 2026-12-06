@@ -74,7 +74,7 @@
 		empty-icon="lucide-shield-check"
 		:empty-message="check === 'status' ? 'No employees match these filters' : 'No employee fails this check'"
 		mobile-aside="payroll"
-		min-width="1080px"
+		min-width="1220px"
 		@row-click="(row) => openEmployee(row.name)"
 		@clear-filters="clear"
 	>
@@ -88,12 +88,13 @@
 		<template #cell-issues="{ row }">
 			<div class="flex min-w-0 flex-wrap gap-1">
 				<span
-					v-for="(detail, key) in row.issues"
-					:key="key"
-					:title="detail"
-					class="rounded-full bg-ch-amber-bg px-2 py-0.5 text-[11.5px] font-medium text-ch-amber-ink"
+					v-for="chip in issueChips(row as AuditRow)"
+					:key="chip.label"
+					:title="chip.detail"
+					class="rounded-full px-2 py-0.5 text-[11.5px] font-medium"
+					:class="`bg-ch-${chip.tone}-bg text-ch-${chip.tone}-ink`"
 				>
-					{{ ISSUE_LABELS[key] || key }}
+					{{ chip.label }}
 				</span>
 				<StatusBadge v-if="!Object.keys(row.issues).length" pill tone="green" status="Clear" />
 				<span v-if="row.reminded_on" class="text-[12px] text-ch-ink-3" :title="formatDateTime(row.reminded_on)">Reminded {{ timeAgo(row.reminded_on) }}</span>
@@ -106,7 +107,14 @@
 			</div>
 		</template>
 		<template #cell-actions="{ row }">
-			<div class="flex justify-end" @click.stop>
+			<div class="flex justify-end gap-1.5" @click.stop>
+				<Button
+					v-if="canMarkAttendance && 'attendance' in row.issues && ['status', 'attendance'].includes(check)"
+					size="sm"
+					icon-left="lucide-calendar-check"
+					label="Mark attendance"
+					@click="markAttendance(row as AuditRow)"
+				/>
 				<Button v-if="row.hold" size="sm" icon-left="lucide-play" label="Release" :loading="acting === row.name" @click="release(row)" />
 				<Button v-else-if="row.status === 'Active'" size="sm" theme="red" icon-left="lucide-ban" label="Set hold" :loading="acting === row.name" @click="hold(row)" />
 			</div>
@@ -115,6 +123,7 @@
 	<Pager v-model:page="page" v-model:page-size="pageSize" :total="filtered.length" />
 
 	<HoldDialog v-model:open="holdOpen" :scope="scope" :employee="holding" @saved="reload" />
+	<MarkAttendanceDialog v-model:open="markOpen" :scope="scope" :employee="marking" @saved="reload" />
 </template>
 
 <script setup lang="ts">
@@ -139,14 +148,16 @@ import {
 	releaseHolds,
 	sendReminders,
 	useTabData,
+	type AttendanceCounts,
 	type AuditCard,
 	type AuditRow,
 	type Scope,
 } from "@/data/payrollDashboard"
-import { can } from "@/data/permissions"
+import { can, loadPermissions } from "@/data/permissions"
 import { formatDateShort, formatDateTime, timeAgo } from "@/utils/format"
 import type { Tone } from "@/utils/status"
 import HoldDialog from "./HoldDialog.vue"
+import MarkAttendanceDialog from "./MarkAttendanceDialog.vue"
 
 const props = defineProps<{ scope: Scope }>()
 const openEmployee = inject(OPEN_EMPLOYEE)!
@@ -166,6 +177,14 @@ const ISSUE_LABELS: Record<string, string> = {
 	dimensions: "Dimensions",
 	bank: "Bank details",
 }
+// The Attendance card breaks the check down by what each day waits for
+const ATTENDANCE_CHIPS: { key: keyof AttendanceCounts; label: string; tone: Tone }[] = [
+	{ key: "checkin_mismatch", label: "Check-in mismatch", tone: "amber" },
+	{ key: "unmarked", label: "Unmarked", tone: "gray" },
+	{ key: "absent", label: "Absent", tone: "red" },
+	{ key: "pending_leave", label: "Leave in approval", tone: "blue" },
+	{ key: "pending_request", label: "Request in approval", tone: "blue" },
+]
 const VIEWS = [
 	{ key: "all", label: "All employees", test: () => true },
 	{ key: "ready", label: "Ready to process", test: (r: AuditRow) => !r.hold && !Object.keys(r.issues).length },
@@ -243,6 +262,19 @@ function cardValue(card: AuditCard) {
 	return card.count ? `${card.count} Issues` : "Passed"
 }
 
+/** Employee Status lists every check the employee fails; a check's own card says what is wrong with it. */
+function issueChips(row: AuditRow): { label: string; detail?: string; tone: Tone }[] {
+	if (check.value === "attendance") {
+		const days = (count: number) => `${count} day${count === 1 ? "" : "s"}`
+		return ATTENDANCE_CHIPS.filter((c) => row.attendance[c.key]).map((c) => ({ label: `${c.label} ${days(row.attendance[c.key])}`, tone: c.tone }))
+	}
+	if (check.value in ISSUE_LABELS) {
+		const detail = row.issues[check.value]
+		return detail ? [{ label: detail, tone: "amber" }] : []
+	}
+	return Object.entries(row.issues).map(([key, detail]) => ({ label: ISSUE_LABELS[key] || key, detail, tone: "amber" }))
+}
+
 function holdNote(row: AuditRow) {
 	const until = row.hold_until_released ? "until released" : `until ${formatDateShort(row.hold_to)}`
 	return `${row.hold_reason} · ${until} · by ${row.hold_by}`
@@ -317,16 +349,30 @@ function clear() {
 	view.value = "all"
 }
 
+/** Eligible only when the audit found nothing; the slip's own status once there is one. */
 function payrollStatus(row: AuditRow) {
 	if (row.hold) return "On Hold"
 	if (row.slip_status) return row.slip_status
-	return row.assignment ? "Eligible" : "Not eligible"
+	if (!row.assignment) return "Not eligible"
+	return Object.keys(row.issues).length ? "Action needed" : "Eligible"
 }
 
 function payrollTone(row: AuditRow): Tone {
 	if (row.hold) return "red"
 	if (row.slip_status) return row.slip_status === "Submitted" ? "green" : "amber"
-	return row.assignment ? "green" : "gray"
+	if (!row.assignment) return "gray"
+	return Object.keys(row.issues).length ? "amber" : "green"
+}
+
+// HR marks the days the Attendance check found, one employee at a time
+loadPermissions(["Attendance"])
+const canMarkAttendance = computed(() => can("Attendance").create)
+const markOpen = ref(false)
+const marking = ref<AuditRow | null>(null)
+
+function markAttendance(row: AuditRow) {
+	marking.value = row
+	markOpen.value = true
 }
 
 // The employee whose hold is being set, and why
@@ -359,7 +405,7 @@ const columns: Column[] = [
 	{ key: "department", label: "Department", width: "minmax(120px,1.1fr)", hideOnMobile: true },
 	{ key: "salary_structure", label: "Salary structure", width: "minmax(150px,1.3fr)" },
 	{ key: "issues", label: "Audit status", width: "minmax(170px,1.6fr)" },
-	{ key: "payroll", label: "Payroll status", width: "110px" },
-	{ key: "actions", label: "", width: "110px", align: "right" },
+	{ key: "payroll", label: "Payroll status", width: "120px" },
+	{ key: "actions", label: "", width: "250px", align: "right" },
 ]
 </script>

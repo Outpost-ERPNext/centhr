@@ -130,7 +130,7 @@
 	</Dialog>
 
 	<AdvanceQuickView :name="quickView" :scope="scope" @close="quickView = null" @recover="recoverFromQuickView" />
-	<DeductionDialog v-model:open="addOpen" :scope="scope" @saved="changed" />
+	<DeductionDialog v-model:open="addOpen" :scope="scope" :advances="advances" :iou-component="data?.iou_component" @saved="changed" />
 
 	<DeductionQuickView :deduction="deduction" @close="deduction = null" />
 </template>
@@ -252,7 +252,7 @@ function recoverFromQuickView(advance: AdvanceDetails) {
 
 function startRecovery(row: Record<string, any>) {
 	recovering.value = row as PendingAdvance
-	component.value = null
+	component.value = data.value?.iou_component || null
 	recoverOpen.value = true
 }
 

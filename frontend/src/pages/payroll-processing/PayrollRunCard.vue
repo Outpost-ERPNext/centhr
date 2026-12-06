@@ -8,6 +8,24 @@
 			<StatusBadge v-else-if="run.batch !== 'Regular'" pill tone="blue" :status="`${run.batch} batch`" />
 			<StatusBadge v-if="request" pill :tone="REQUEST_TONES[request.status]" :status="`Payment ${request.status.toLowerCase()}`" />
 			<span class="text-ch-ink-3">{{ formatNumber(run.number_of_employees) }} employees</span>
+			<!-- What the run made: its salary slips, shown in the list below, and its journal entries -->
+			<button
+				v-if="run.slip_counts.total"
+				type="button"
+				class="flex items-center gap-1 rounded-full bg-ch-subtle px-2.5 py-0.5 text-[12px] font-medium text-ch-ink-2 hover:text-ch-ink"
+				:title="`Show the salary slips of ${run.name} below`"
+				@click="emit('show-slips', run.name)"
+			>
+				<span class="lucide-receipt size-3.5" />
+				{{ formatNumber(run.slip_counts.total) }} slips<template v-if="run.slip_counts.draft"> · {{ formatNumber(run.slip_counts.draft) }} draft</template>
+			</button>
+			<Dropdown v-if="journals.length" :options="journals">
+				<button type="button" class="flex items-center gap-1 rounded-full bg-ch-subtle px-2.5 py-0.5 text-[12px] font-medium text-ch-ink-2 hover:text-ch-ink">
+					<span class="lucide-book-open size-3.5" />
+					{{ journals.length }} {{ journals.length === 1 ? "JV" : "JVs" }}
+					<span class="lucide-chevron-down size-3" />
+				</button>
+			</Dropdown>
 
 			<div class="ml-auto flex items-center gap-1.5">
 				<Button
@@ -88,7 +106,7 @@ import PaymentRequestLine from "./PaymentRequestLine.vue"
 import PayoutListDialog from "./PayoutListDialog.vue"
 
 const props = defineProps<{ run: PayrollRun }>()
-const emit = defineEmits<{ changed: [run: PayrollRun] }>()
+const emit = defineEmits<{ changed: [run: PayrollRun]; "show-slips": [payrollEntry: string] }>()
 
 const busy = ref(false)
 const request = computed(() => props.run.payment_request)
@@ -99,6 +117,17 @@ const account = ref<string | null>(null)
 
 // As in the HRMS Payroll Entry form: pay out of a bank or cash ledger of the company
 const accountFilters = computed(() => ({ company: props.run.company, is_group: 0, account_type: ["in", ["Bank", "Cash"]] }))
+// Accruals book the salaries; payments are the bank or cash entries that paid them
+const journals = computed(() =>
+	[
+		...props.run.accruals.map((je) => ({ ...je, kind: je.title === "Employer Contribution" ? "Employer contribution" : "Accrual" })),
+		...props.run.payouts.map((je) => ({ ...je, kind: "Payment" })),
+	].map((je) => ({
+		label: `${je.name} · ${je.kind}${je.docstatus ? "" : " (draft)"}`,
+		icon: "lucide-external-link",
+		onClick: () => window.open(`/desk/journal-entry/${encodeURIComponent(je.name)}`, "_blank"),
+	}))
+)
 const moreOptions = computed(() => [{ label: STEPS.cancel.label, icon: STEPS.cancel.icon, onClick: () => start("cancel") }])
 
 function start(step: StepKey) {

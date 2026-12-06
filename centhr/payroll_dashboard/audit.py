@@ -180,6 +180,7 @@ def describe_attendance(attendance: dict) -> str | None:
 	parts = [
 		text.format(int(attendance[key]))
 		for key, text in (
+			("checkin_mismatch", _("{0} checked in without attendance")),
 			("unmarked", _("{0} unmarked")),
 			("absent", _("{0} absent")),
 			("pending_leave", _("{0} in open leave applications")),

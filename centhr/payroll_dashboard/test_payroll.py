@@ -10,10 +10,10 @@ from centhr.api.payroll_run import PayrollGenerator, PayrollRun
 from centhr.customization.payroll import validate_line_manager
 from centhr.payroll_dashboard import (
 	advances,
-	analytics,
 	audit,
 	auto_attendance,
 	compliance,
+	gl_reco,
 	master_sheet,
 	payment_request,
 	processing,
@@ -100,12 +100,14 @@ class TestPayrollRun(PayrollTestCase):
 		slips = self.slips_of(regular)
 		self.assertTrue(all(s.docstatus == 1 and s.journal_entry for s in slips.values()))
 
-		# The journal summary confirms the run against its accrual journal entry
-		summary = analytics.journal_summary(self.scope)
-		by_employee = {row["employee"]: row["journal_status"] for row in summary["rows"]}
-		self.assertEqual({by_employee[e.name] for e in self.staff}, {"Confirmed"})
-		self.assertEqual(summary["summary"]["reconciled"], 3)
-		self.assertEqual(summary["summary"]["earnings_variance"], 0)
+		# The salary register agrees with its accrual journal entry, account by account
+		reco = gl_reco.reconcile(self.scope)
+		by_employee = {row["employee"]: row["journal_status"] for row in reco["rows"]}
+		self.assertEqual({by_employee[e.name] for e in self.staff}, {"Matched"})
+		self.assertEqual({row["status"] for row in reco["accounts"]}, {"Matched"})
+		self.assertEqual((reco["summary"]["matched_journals"], reco["summary"]["debit_variance"]), (1, 0))
+		payable = next(row for row in reco["accounts"] if row["account"] == self.payable)
+		self.assertEqual((payable["side"], payable["register"]), ("Credit", 3 * BASE))
 
 		# The payout list names everyone the run pays
 		payouts = processing.get_payout_list(regular)
@@ -619,6 +621,32 @@ class TestPayrollHelpers(PayrollTestCase):
 
 		self.assertEqual((advance.pending_amount, advance.recovered_amount), (50, 50))
 		self.assertEqual((advance.due_status, advance.overdue, advance.recovery_scheduled), ("Overdue", True, False))
+
+	def test_advance_is_recovered_in_full_or_in_part(self):
+		advance = frappe._dict(
+			name="_Test CentHR ADV",
+			currency="NGN",
+			paid_amount=100,
+			claimed_amount=20,
+			return_amount=30,
+			repay_unclaimed_amount_from_salary=1,
+			check_permission=lambda *args: None,
+		)
+		get_doc = frappe.get_doc
+
+		def advance_only(doctype, *args, **kwargs):
+			return advance if doctype == "Employee Advance" else get_doc(doctype, *args, **kwargs)
+
+		with (
+			patch.object(frappe, "get_doc", side_effect=advance_only),
+			patch.object(advances, "create_salary_recovery", return_value="ADD-SAL") as create,
+		):
+			advances.recover_advance(advance.name, "IOU", "2031-03-31")
+			advances.recover_advance(advance.name, "IOU", "2031-03-31", 20)
+			with self.assertRaises(frappe.ValidationError):
+				advances.recover_advance(advance.name, "IOU", "2031-03-31", 51)
+		# 50 of the 100 paid is unrecovered
+		self.assertEqual([call.args[3] for call in create.call_args_list], [50, 20])
 
 	def test_deductions_of_the_cycle_are_one_time_and_recurring(self):
 		component = frappe.get_doc(

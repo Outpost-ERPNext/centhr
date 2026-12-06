@@ -152,6 +152,8 @@ class PayrollRun:
 			"payment_account": entry.payment_account,
 			"error_message": entry.error_message,
 			"payouts": payouts,
+			"slip_counts": self.get_slip_counts(),
+			"accruals": self.get_accruals(),
 			"payment_request": payment_request.get_latest("Payroll", entry.name),
 			"has_withheld_salaries": any(e.is_salary_withheld for e in entry.employees),
 			"next_step": self.next_step(payouts),
@@ -239,6 +241,45 @@ class PayrollRun:
 		if account != self.entry.payment_account:
 			self.entry.check_permission("write")
 			self.entry.db_set("payment_account", account)
+
+	def get_slip_counts(self) -> dict:
+		"""The run's salary slips the user may read, by draft and submitted."""
+		statuses = frappe.get_list(
+			"Salary Slip",
+			filters={"payroll_entry": self.entry.name, "docstatus": ["!=", 2]},
+			pluck="docstatus",
+			limit_page_length=0,
+		)
+		return {"total": len(statuses), "draft": statuses.count(0), "submitted": statuses.count(1)}
+
+	def get_accruals(self) -> list[dict]:
+		"""The journal entries that booked the run's salaries when the slips were submitted. HRMS links
+		the salary accrual from each slip, and the employer contribution accrual to the run itself."""
+		names = set(
+			frappe.get_all(
+				"Salary Slip",
+				filters={"payroll_entry": self.entry.name, "docstatus": 1, "journal_entry": ["is", "set"]},
+				pluck="journal_entry",
+				distinct=True,
+			)
+		) | set(
+			frappe.get_all(
+				"Journal Entry",
+				filters=[
+					["Journal Entry Account", "reference_type", "=", "Payroll Entry"],
+					["Journal Entry Account", "reference_name", "=", self.entry.name],
+					["voucher_type", "not in", PAYOUT_VOUCHER_TYPES],
+				],
+				pluck="name",
+				distinct=True,
+			)
+		)
+		return frappe.get_all(
+			"Journal Entry",
+			filters={"name": ["in", list(names) or [""]], "docstatus": ["!=", 2]},
+			fields=["name", "docstatus", "title"],
+			order_by="name asc",
+		)
 
 	def get_payouts(self) -> list[dict]:
 		return frappe.get_all(

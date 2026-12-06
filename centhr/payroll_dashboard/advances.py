@@ -2,7 +2,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import flt, fmt_money
 from hrms.hr.doctype.employee_advance.employee_advance import create_return_through_additional_salary
 
 from centhr.iou.advance import outstanding
@@ -16,6 +16,8 @@ def get_advances(scope: Scope) -> dict:
 		"auto_recovery": bool(
 			scope.company and frappe.db.get_value("Company", scope.company, "auto_recover_advances")
 		),
+		# The component a deduction that recovers an advance is booked under, unless HR picks another
+		"iou_component": frappe.db.get_single_value("CentHr Settings", "iou_salary_component"),
 	}
 
 
@@ -188,13 +190,22 @@ def add_deduction(
 	return doc.name
 
 
-def recover_advance(advance: str, salary_component: str, payroll_date: str) -> str:
-	"""Deducts the advance's unrecovered amount from the employee's salary, as the Employee Advance form does."""
+def recover_advance(advance: str, salary_component: str, payroll_date: str, amount: float | None = None) -> str:
+	"""Deducts the advance from the employee's salary, as the Employee Advance form does: all that is
+	unrecovered, or `amount` of it. The deduction is linked to the advance, so it counts as a return."""
 	doc = frappe.get_doc("Employee Advance", advance)
 	doc.check_permission("read")
 	if not doc.repay_unclaimed_amount_from_salary:
 		frappe.throw(_("Tick Repay Unclaimed Amount from Salary on {0} to recover it through payroll.").format(advance))
-	return create_salary_recovery(doc, salary_component, payroll_date, outstanding(doc))
+	unrecovered = outstanding(doc)
+	amount = unrecovered if amount is None else flt(amount)
+	if amount <= 0 or amount > unrecovered:
+		frappe.throw(
+			_("Recover between 0 and {0}, the amount of {1} still unrecovered.").format(
+				fmt_money(unrecovered, currency=doc.currency), advance
+			)
+		)
+	return create_salary_recovery(doc, salary_component, payroll_date, amount)
 
 
 def create_salary_recovery(doc, salary_component: str, payroll_date, amount: float, ignore_permissions: bool = False) -> str:

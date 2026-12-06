@@ -74,6 +74,8 @@ export interface AttendanceCounts {
 	unpaid_leave: number
 	absent: number
 	unmarked: number
+	/** Days with a check-in and no attendance, or marked Absent. */
+	checkin_mismatch: number
 	/** Days without attendance in an open leave application or a draft attendance request. */
 	pending_leave: number
 	pending_request: number
@@ -162,8 +164,22 @@ export const REQUEST_TONES: Record<PaymentRequest["status"], Tone> = {
 }
 export interface ObligationBreakdown {
 	obligation_name: string
+	/** The schedule's period. */
+	from_date: string
+	to_date: string
 	components: string[]
-	rows: { employee: string; employee_name: string; department: string | null; salary_slip: string; currency: string; components: Record<string, number>; amount: number }[]
+	/** One per contributing employee, with each salary slip of the cycle that carried the components. */
+	rows: {
+		employee: string
+		employee_name: string
+		department: string | null
+		designation: string | null
+		salary_slips: string[]
+		currency: string
+		components: Record<string, number>
+		amount: number
+	}[]
+	employees: number
 	total: number
 	payable: number
 	/** Booked to the liability account without a salary slip. */
@@ -192,6 +208,24 @@ export const releaseHolds = (withholdings: string[]) => api<BulkResult>(`${METHO
 export const deleteNegativeSlips = (scope: Scope) => api<BulkResult>(`${METHOD}.delete_negative_salary_slips`, args(scope))
 export const markAutoAttendance = (scope: Scope) =>
 	api<{ employees: number; created: number; skipped: number }>(`${METHOD}.mark_auto_attendance`, args(scope))
+/** A working day of the cycle without attendance, or marked Absent, that HR can mark. */
+export interface AttendanceDay {
+	date: string
+	/** The attendance's status; none when the day is unmarked. */
+	status: string | null
+	attendance: string | null
+	/** The first check-in of the day. */
+	checkin: string | null
+}
+export const getAttendanceDays = (employee: string, scope: Scope) =>
+	api<AttendanceDay[]>(`${METHOD}.get_attendance_days`, { employee, from_date: scope.from, to_date: scope.to })
+export const markEmployeeAttendance = (employee: string, scope: Scope, days: { date: string; status: string }[]) =>
+	api<{ done: string[]; failed: { name: string; error: string }[] }>(`${METHOD}.mark_employee_attendance`, {
+		employee,
+		from_date: scope.from,
+		to_date: scope.to,
+		days,
+	})
 /** Without `employees`, everyone in the cycle with something open. */
 export const sendReminders = (scope: Scope, employees?: string[]) =>
 	api<{ sent: number; recipients: string[] }>(`${METHOD}.send_payroll_reminders`, { ...args(scope), employees })
@@ -206,7 +240,7 @@ export const exportObligationBreakdown = (obligation: string, scope: Scope) =>
 export const getAttendance = (scope: Scope) =>
 	api<(AttendanceCounts & Record<string, any>)[]>(`${METHOD}.get_attendance`, args(scope))
 export const getProcessing = (scope: Scope) =>
-	api<{ totals: Totals; previous: Totals; runs: PayrollRun[]; slips: Slip[]; confidential_batches: Record<string, string> }>(
+	api<{ totals: Totals; previous: Totals & { from_date: string; to_date: string }; runs: PayrollRun[]; slips: Slip[]; confidential_batches: Record<string, string> }>(
 		`${METHOD}.get_processing`,
 		args(scope)
 	)
@@ -256,15 +290,16 @@ export interface CycleDeduction {
 export const deductionDates = (deduction: Pick<CycleDeduction, "is_recurring" | "from_date" | "to_date" | "payroll_date">) =>
 	deduction.is_recurring ? `${formatDateShort(deduction.from_date)} → ${formatDateShort(deduction.to_date)}` : formatDateShort(deduction.payroll_date)
 export const getAdvances = (scope: Scope) =>
-	api<{ advances: PendingAdvance[]; deductions: CycleDeduction[]; auto_recovery: boolean }>(`${METHOD}.get_advances`, args(scope))
+	api<{ advances: PendingAdvance[]; deductions: CycleDeduction[]; auto_recovery: boolean; iou_component: string | null }>(`${METHOD}.get_advances`, args(scope))
 /** Deduct once on `payroll_date`, or in every cycle from `from_date` to `to_date`. */
 export const addDeduction = (deduction: { employee: string; salary_component: string; amount: number; payroll_date?: string; from_date?: string; to_date?: string }) =>
 	api<string>(`${METHOD}.add_deduction`, deduction)
 export const getTabCounts = (scope: Scope) => api<TabCounts>(`${METHOD}.get_tab_counts`, args(scope), { silent: true })
 export const recoverOverdueAdvances = (scope: Scope) =>
 	api<number>(`${METHOD}.recover_overdue_advances`, { company: scope.company, to_date: scope.to })
-export const recoverAdvance = (advance: string, salaryComponent: string, payrollDate: string) =>
-	api<string>(`${METHOD}.recover_advance`, { advance, salary_component: salaryComponent, payroll_date: payrollDate })
+/** Without `amount`, all that is unrecovered. */
+export const recoverAdvance = (advance: string, salaryComponent: string, payrollDate: string, amount?: number) =>
+	api<string>(`${METHOD}.recover_advance`, { advance, salary_component: salaryComponent, payroll_date: payrollDate, amount })
 export const getReports = () => api<Record<string, any>[]>(`${METHOD}.get_reports`)
 export const getCompliance = (scope: Scope) =>
 	api<{ obligations: Obligation[]; no_access?: boolean }>(`${METHOD}.get_compliance`, args(scope))

@@ -13,6 +13,7 @@ import {
 	submitDoc,
 	type DocInfo,
 } from "./doc"
+import { fetchLinked } from "./fetchFrom"
 import { getMeta, loadMeta } from "./meta"
 import { can, type Permissions } from "./permissions"
 import { listRouteFor } from "@/utils/routes"
@@ -67,6 +68,10 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 			if (isNew) {
 				doc.value = newDoc(doctype, options.defaults?.() || {})
 				permissions.value = can(doctype)
+				// A link set up front, by a default or the link that opened the form, fills the fields
+				// that fetch from it, as a link picked in the form does
+				const preset = Object.keys(doc.value).filter((field) => doc.value[field])
+				await Promise.all(preset.map((field) => fetchLinked(doctype, doc.value, field)))
 			} else {
 				const res = await loadDoc(doctype, name!)
 				doc.value = res.doc

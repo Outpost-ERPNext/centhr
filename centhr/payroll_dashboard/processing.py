@@ -38,10 +38,12 @@ HEADER_STYLE, HIGHLIGHT_STYLE, AMOUNT_STYLE = range(3)
 def get_processing(scope: Scope) -> dict:
 	slips = scope.get_slips()
 	add_advance_deductions(slips)
-	current, previous = totals(slips), totals(scope.previous().get_slips())
+	before = scope.previous()
+	current, previous = totals(slips), totals(before.get_slips())
 	return {
 		"totals": current,
-		"previous": previous,
+		# The cycle before this one, which the totals are compared with
+		"previous": {**previous, "from_date": before.from_date, "to_date": before.to_date},
 		"runs": get_payroll_runs(str(scope.from_date), str(scope.to_date), scope.company),
 		"slips": slips,
 		# Confidential structure -> batch, for the batches this user may run

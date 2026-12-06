@@ -1,10 +1,11 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 pt-3">
 		<div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
-			<StatCard icon="lucide-users" label="Total headcount" :value="formatNumber(totals.headcount)" :change="change(totals.headcount, previous.headcount)" :loading="loading" />
-			<StatCard icon="lucide-banknote" label="Total gross pay" :value="money(totals.gross_pay)" :change="change(totals.gross_pay, previous.gross_pay)" tone="blue" :loading="loading" />
-			<StatCard icon="lucide-circle-minus" label="Total deductions" :value="money(totals.total_deduction)" :change="change(totals.total_deduction, previous.total_deduction)" tone="amber" :loading="loading" />
-			<StatCard icon="lucide-wallet" label="Total net pay" :value="money(totals.net_pay)" :change="change(totals.net_pay, previous.net_pay)" tone="green" :loading="loading" />
+			<!-- The arrows compare with the cycle before this one, whose figure is underneath -->
+			<StatCard icon="lucide-users" label="Total headcount" :value="formatNumber(totals.headcount)" :change="change(totals.headcount, previous.headcount)" :sub="lastCycle(formatNumber(previous.headcount))" :loading="loading" />
+			<StatCard icon="lucide-banknote" label="Total gross pay" :value="money(totals.gross_pay)" :change="change(totals.gross_pay, previous.gross_pay)" :sub="lastCycle(money(previous.gross_pay))" tone="blue" :loading="loading" />
+			<StatCard icon="lucide-circle-minus" label="Total deductions" :value="money(totals.total_deduction)" :change="change(totals.total_deduction, previous.total_deduction)" :sub="lastCycle(money(previous.total_deduction))" tone="amber" :loading="loading" />
+			<StatCard icon="lucide-wallet" label="Total net pay" :value="money(totals.net_pay)" :change="change(totals.net_pay, previous.net_pay)" :sub="lastCycle(money(previous.net_pay))" tone="green" :loading="loading" />
 		</div>
 
 		<CollapsibleSection title="Payroll entries" storage-key="dashboard-runs" :summary="runsSummary">
@@ -28,7 +29,7 @@
 					</div>
 				</div>
 				<SegmentedTabs v-if="runStatuses.length > 2" v-model="runStatus" :tabs="runStatuses" />
-				<PayrollRunCard v-for="run in shownRuns" :key="run.name" :run="run" @changed="refresh" />
+				<PayrollRunCard v-for="run in shownRuns" :key="run.name" :run="run" @changed="refresh" @show-slips="(name) => (payrollEntry = name)" />
 			</div>
 		</CollapsibleSection>
 
@@ -49,6 +50,7 @@
 
 	<FilterBar v-model:search="search" :total="filtered.length" :active="hasFilters" search-placeholder="Search name or ID" noun="salary slip" @clear="clear">
 		<FilterLink v-model="department" doctype="Department" placeholder="Department" :filters="scope.company ? { company: scope.company } : undefined" />
+		<FilterSelect v-if="(data?.runs.length || 0) > 0" v-model="payrollEntry" :options="(data?.runs || []).map((r) => ({ label: r.name, value: r.name }))" placeholder="Payroll entry" />
 		<FilterSelect v-if="reconciled?.rows?.length" v-model="excelStatus" :options="EXCEL_STATUSES" placeholder="Excel" />
 		<Button :variant="bankDetails ? 'subtle' : 'outline'" icon-left="lucide-landmark" label="Bank details" :aria-pressed="bankDetails" @click="bankDetails = !bankDetails" />
 		<Button v-if="negativeDrafts" theme="red" icon-left="lucide-trash-2" :label="`Delete ${negativeDrafts} negative drafts`" :loading="bulk === 'negative'" @click="confirmDeleteNegative" />
@@ -147,6 +149,8 @@ const POLL_MS = 3000
 const status = ref("All")
 const search = ref("")
 const department = ref("")
+// The run whose slips the list shows; set from a payroll entry's slip count
+const payrollEntry = ref("")
 const selected = ref<string[]>([])
 const page = ref(1)
 const pageSize = ref(20)
@@ -158,6 +162,11 @@ const totals = computed(() => data.value?.totals || EMPTY)
 const previous = computed(() => data.value?.previous || EMPTY)
 const currency = computed(() => data.value?.slips[0]?.currency)
 const money = (v: number) => formatCurrency(v, currency.value)
+const lastCycle = (value: string) => {
+	const before = data.value?.previous
+	if (!before?.from_date) return undefined
+	return before.headcount ? `vs ${value} in ${cycleLabel(before.from_date, before.to_date!)}` : `No slips in ${cycleLabel(before.from_date, before.to_date!)}`
+}
 const canGenerate = computed(() => can("Payroll Entry").create && can("Payroll Entry").submit)
 const leftInCycle = (r: SalaryRow) => !!r.relieving_date && r.relieving_date >= props.scope.from && r.relieving_date <= props.scope.to
 /** Confidential salary structure -> its batch, for the batches this user may run. */
@@ -254,11 +263,12 @@ const filtered = computed(() => {
 		.filter((s) => matchesStatus(s, status.value))
 		.filter((s) => !term || s.employee.toLowerCase().includes(term) || s.employee_name.toLowerCase().includes(term))
 		.filter((s) => !department.value || s.department === department.value)
+		.filter((s) => !payrollEntry.value || s.payroll_entry === payrollEntry.value)
 		.filter((s) => !excelStatus.value || excel.value[s.employee] === excelStatus.value)
 })
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
-const hasFilters = computed(() => !!(search.value || department.value || excelStatus.value || status.value !== "All"))
-watch([status, search, department, excelStatus, pageSize], () => (page.value = 1))
+const hasFilters = computed(() => !!(search.value || department.value || payrollEntry.value || excelStatus.value || status.value !== "All"))
+watch([status, search, department, payrollEntry, excelStatus, pageSize], () => (page.value = 1))
 watch(data, () => (selected.value = []))
 
 // HRMS creates and submits large payrolls in a background job; follow it until it ends
@@ -277,7 +287,7 @@ async function refresh() {
 }
 
 function clear() {
-	search.value = department.value = excelStatus.value = ""
+	search.value = department.value = payrollEntry.value = excelStatus.value = ""
 	status.value = "All"
 }
 

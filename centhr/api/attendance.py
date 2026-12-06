@@ -2,6 +2,7 @@ import frappe
 from frappe.utils import add_days, add_months, cstr, date_diff, getdate
 from hrms.hr.utils import get_holidays_for_employee
 
+from centhr.overrides.attendance_request import get_line_manager as line_manager_of
 from centhr.payroll_dashboard.settings import get_cycle, get_start_day, get_years
 
 MAX_EMPLOYEES = 50
@@ -152,3 +153,11 @@ def split_into_months(start, end) -> list:
 		cycles.append(frappe._dict(start_date=part_start, end_date=part_end))
 		part_start = next_start
 	return cycles
+
+
+@frappe.whitelist()
+def get_line_manager(employee: str) -> str | None:
+	"""Who approves the employee's attendance requests. The server sets it on save; the form shows it
+	as soon as the employee is chosen."""
+	frappe.has_permission("Employee", "read", doc=employee, throw=True)
+	return line_manager_of(employee)
