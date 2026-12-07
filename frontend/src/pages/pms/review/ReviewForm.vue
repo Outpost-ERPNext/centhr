@@ -1,122 +1,143 @@
 <template>
-	<PageHeader :crumbs="[{ label: 'My Reviews', route: '/pms/reviews' }, { label: form?.reviewee_name || 'Review' }]" />
+	<PageHeader :crumbs="crumbs" />
 
-	<div class="flex-1 overflow-y-auto bg-ch-sb">
+	<div class="flex-1 overflow-y-auto bg-[#e8f1fa] dark:bg-ch-sb">
 		<div v-if="loading" class="flex justify-center py-20"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
+
 		<div v-else-if="!form" class="mx-auto flex max-w-md flex-col items-center gap-3 px-5 py-20 text-center">
 			<span class="lucide-file-x size-6 text-ch-ink-4" />
 			<p class="text-sm text-ch-ink-2">{{ error || "This review is not asked of you." }}</p>
-			<Button route="/pms/reviews" label="Back to my reviews" />
+			<Button route="/pms/feedback" label="Back to 360 Feedback" />
 		</div>
-		<div v-else class="mx-auto flex max-w-[860px] flex-col gap-4 p-4 sm:p-5">
-			<section class="flex flex-wrap items-center gap-4 rounded-5 border border-ch-line bg-ch-surface p-4">
-				<img v-if="form.company_logo" :src="form.company_logo" alt="" class="h-10 max-w-[140px] object-contain" />
-				<div class="min-w-0 flex-1">
-					<h1 class="truncate text-[20px] font-semibold tracking-[-0.01em] text-ch-ink">{{ form.reviewee_name }}</h1>
-					<p class="truncate text-[13px] text-ch-ink-3">
-						{{ [form.reviewee_designation, form.department].filter(Boolean).join(" · ") }}
-					</p>
+
+		<!-- Shown once the reviewer has submitted -->
+		<div v-else-if="finished" class="flex justify-center px-4 py-10 sm:py-16">
+			<section class="flex w-full max-w-[580px] flex-col items-center rounded-[32px] bg-ch-surface px-6 py-14 text-center sm:px-12">
+				<span class="mb-9 flex size-[100px] items-center justify-center rounded-full border-[9px] border-[#bfebc5]">
+					<span class="lucide-check size-11 text-[#28a745]" />
+				</span>
+				<p class="text-[19px] text-ch-ink-2">Review Complete for</p>
+				<p class="mb-9 mt-1 text-[24px] font-semibold text-ch-ink">{{ form.reviewee_name }}</p>
+				<button type="button" class="h-11 w-60 rounded-4 bg-[#173e87] text-[15px] font-medium text-white hover:bg-[#1a4fa0]" @click="router.push('/pms/feedback')">
+					Okay
+				</button>
+			</section>
+		</div>
+
+		<div v-else class="mx-auto flex max-w-[686px] flex-col gap-3 px-3 py-4 sm:px-6">
+			<img v-if="form.company_logo" :src="form.company_logo" alt="" class="h-9 max-w-[180px] self-start object-contain" />
+
+			<!-- Who the review is about -->
+			<section class="flex items-center gap-4 rounded-[20px] bg-ch-surface px-4 py-3 sm:px-6">
+				<span class="flex size-12 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold text-[#1a1a1a] sm:size-14" :style="{ background: avatarColour(form.reviewee_name) }">
+					{{ initials(form.reviewee_name) }}
+				</span>
+				<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span class="text-[13px] text-ch-ink-3">{{ form.is_reviewer ? "You are reviewing" : `${form.reviewer_name} reviews, as ${asWho}` }}</span>
+					<span class="truncate text-[18px] font-semibold text-[#173e87] dark:text-ch-ink">{{ form.reviewee_name }}</span>
+					<span class="truncate text-[13px] text-ch-ink-3">{{ [form.reviewee_designation, form.department].filter(Boolean).join(" • ") }}</span>
 				</div>
-				<div class="text-right text-[13px] text-ch-ink-3">
+				<div class="hidden shrink-0 text-right text-[12.5px] text-ch-ink-3 sm:block">
 					<div>{{ form.quarter }} {{ form.fiscal_year }}</div>
-					<div>You review as {{ form.relationship_type === "Peers" ? "a peer" : "line manager" }}</div>
+					<div v-if="form.is_reviewer">As {{ asWho }}</div>
 				</div>
-				<StatusBadge pill :tone="done ? 'green' : 'amber'" :status="done ? 'Submitted' : 'To do'" />
 			</section>
 
-			<p v-if="!done" class="text-[13px] text-ch-ink-3">Rate each statement from 1 (lowest) to 5 (highest). A remark is optional.</p>
+			<p v-if="note" class="rounded-4 bg-ch-surface/70 px-4 py-2 text-[13px] text-ch-ink-2">{{ note }}</p>
 
-			<section
-				v-for="(question, index) in form.questions"
-				:key="index"
-				class="flex flex-col gap-3 rounded-5 border border-ch-line bg-ch-surface p-4"
-			>
-				<div class="flex items-start gap-2">
-					<span class="w-5 shrink-0 text-right text-[13px] tabular-nums text-ch-ink-3">{{ index + 1 }}</span>
-					<div class="min-w-0">
-						<p class="text-[14px] text-ch-ink">{{ question.question }}</p>
-						<p v-if="question.question_trait" class="text-[12px] text-ch-ink-3">{{ question.question_trait }}</p>
+			<!-- One question at a time -->
+			<section class="flex min-h-[420px] flex-col rounded-[28px] border border-black/5 bg-ch-surface px-5 pb-4 pt-5 shadow-[0_8px_40px_rgba(23,62,135,0.10)] sm:px-9">
+				<p class="mb-3 text-right text-[13px] font-semibold tracking-[0.04em] text-[#173e87] dark:text-ch-ink-2">QUESTION {{ current + 1 }} OF {{ total }}</p>
+				<div class="mb-2 flex flex-col gap-1.5">
+					<h2 class="text-[20px] font-semibold text-ch-ink">{{ category.name }}</h2>
+					<div class="flex gap-[7px]" aria-hidden="true">
+						<span v-for="dot in category.count" :key="dot" class="h-[7px] w-11 rounded-full" :class="dot <= category.position ? 'bg-[#28a745]' : 'bg-[#dff2e3] dark:bg-ch-subtle-2'" />
 					</div>
 				</div>
-				<div class="flex flex-wrap items-center gap-1.5 pl-7" role="radiogroup" :aria-label="`Rating for question ${index + 1}`">
+				<p class="mt-1 text-[16px] font-semibold leading-snug text-ch-ink">{{ question.question }}</p>
+				<RatingStars v-model="ratings[current]" class="my-3" :readonly="!canSubmit" :label="`Rating for question ${current + 1}`" />
+				<label class="flex flex-1 gap-2 rounded-4 bg-ch-subtle px-3.5 py-2.5">
+					<span class="lucide-message-square mt-0.5 size-[18px] shrink-0 text-ch-ink-4" aria-hidden="true" />
+					<span class="sr-only">Remark for question {{ current + 1 }}</span>
+					<textarea
+						v-model="remarks[current]"
+						:readonly="!canSubmit"
+						:placeholder="canSubmit ? 'Share specific examples or additional feedback' : 'No remark'"
+						class="min-h-[110px] flex-1 resize-none border-0 bg-transparent p-0 text-[14px] text-ch-ink placeholder:text-ch-ink-4 focus:ring-0"
+					/>
+				</label>
+				<div class="flex justify-end gap-4 pt-3">
+					<button type="button" class="h-9 w-[120px] rounded-4 border-[1.5px] border-[#173e87] text-[13px] font-medium text-[#173e87] hover:bg-[#173e87]/5 dark:border-ch-line dark:text-ch-ink" :class="{ invisible: current === 0 }" @click="go(current - 1)">
+						Back
+					</button>
+					<button v-if="!last" type="button" class="h-9 w-[136px] rounded-4 bg-[#173e87] text-[13px] font-medium text-white hover:bg-[#1a4fa0]" @click="go(current + 1)">Next</button>
 					<button
-						v-for="value in RATINGS"
-						:key="value"
+						v-else-if="canSubmit"
 						type="button"
-						role="radio"
-						:aria-checked="ratings[index] === value"
-						:disabled="done"
-						class="flex size-9 items-center justify-center rounded-4 border text-[14px] tabular-nums"
-						:class="
-							ratings[index] === value
-								? 'border-ch-primary bg-ch-primary font-medium text-ch-on-primary'
-								: 'border-ch-line text-ch-ink-2 enabled:hover:bg-ch-hover'
-						"
-						@click="ratings[index] = value"
+						class="h-9 w-[180px] rounded-4 bg-[#28a745] text-[13px] font-medium text-white hover:bg-[#1e9437] disabled:cursor-not-allowed disabled:bg-[#a0aec0]"
+						:disabled="rated < total || submitting"
+						:title="rated < total ? `Rate every question first: ${rated} of ${total} rated` : undefined"
+						@click="confirmSubmit"
 					>
-						{{ value }}
+						{{ submitting ? "Submitting…" : "Submit Feedback" }}
 					</button>
 				</div>
-				<textarea
-					v-if="!done || questionRemarks[index]"
-					v-model="questionRemarks[index]"
-					:readonly="done"
-					rows="2"
-					placeholder="Remark (optional)"
-					:aria-label="`Remark for question ${index + 1}`"
-					class="ml-7 rounded-3 border-0 bg-ch-subtle px-2 py-1.5 text-[13px] text-ch-ink placeholder:text-ch-ink-4"
-				/>
 			</section>
 
-			<section class="flex flex-col gap-2 rounded-5 border border-ch-line bg-ch-surface p-4">
-				<label for="review-remarks" class="text-[13px] text-ch-ink-2">Overall remarks</label>
-				<textarea
-					id="review-remarks"
-					v-model="remarks"
-					:readonly="done"
-					rows="3"
-					class="rounded-3 border-0 bg-ch-subtle px-2 py-1.5 text-[13px] text-ch-ink"
-				/>
-			</section>
+			<nav class="flex flex-wrap justify-center gap-1" aria-label="Questions">
+				<button
+					v-for="(_, index) in form.questions"
+					:key="index"
+					type="button"
+					class="flex size-[42px] items-center justify-center rounded-[9px] text-[14px] font-medium"
+					:class="navClass(index)"
+					:aria-current="index === current ? 'step' : undefined"
+					:aria-label="`Question ${index + 1}${ratings[index] ? ', rated' : ''}`"
+					@click="go(index)"
+				>
+					{{ index + 1 }}
+				</button>
+			</nav>
 
-			<div v-if="!done" class="flex items-center justify-end gap-3">
-				<span class="text-[13px] text-ch-ink-3">{{ rated }} of {{ form.questions.length }} rated</span>
-				<Button variant="solid" label="Submit review" :disabled="rated < form.questions.length" :loading="submitting" @click="confirmSubmit" />
-			</div>
+			<section v-if="!canSubmit && form.remarks" class="rounded-5 bg-ch-surface px-4 py-3 text-[13px]">
+				<p class="text-ch-ink-3">Overall remarks</p>
+				<p class="whitespace-pre-line text-ch-ink">{{ form.remarks }}</p>
+			</section>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { Button, LoadingIndicator, dialog, toast } from "frappe-ui"
+import { useRouter } from "vue-router"
+import { Button, LoadingIndicator, dialog } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
-import StatusBadge from "@/components/StatusBadge.vue"
+import RatingStars from "@/components/RatingStars.vue"
 import { getReviewForm, submitReview, type ReviewForm } from "@/data/pmsReview"
+import { formatDate, initials } from "@/utils/format"
 
-const RATINGS = [1, 2, 3, 4, 5]
-
+/** A 360 review, one question at a time. The reviewer rates and submits it; HR reads it. */
 const props = defineProps<{ allocation: string }>()
+const router = useRouter()
+
+const AVATAR_COLOURS = ["#c3e1ff", "#fff3c3", "#dbc3ff", "#c3ffd1", "#ffd1c3", "#ffc3e8"]
+const DEFAULT_CATEGORY = "Performance Evaluation"
 
 const form = ref<ReviewForm | null>(null)
 const loading = ref(true)
 const error = ref("")
 const ratings = ref<(number | null)[]>([])
-const questionRemarks = ref<string[]>([])
-const remarks = ref("")
+const remarks = ref<string[]>([])
+const current = ref(0)
 const submitting = ref(false)
-
-const done = computed(() => form.value?.status === "Completed")
-const rated = computed(() => ratings.value.filter(Boolean).length)
+const finished = ref(false)
 
 async function load() {
-	loading.value = true
 	try {
 		const data = await getReviewForm(props.allocation)
 		form.value = data
 		ratings.value = data.questions.map((_, index) => data.ratings[index] ?? null)
-		questionRemarks.value = data.questions.map((_, index) => data.question_remarks[index] || "")
-		remarks.value = data.remarks || ""
+		remarks.value = data.questions.map((_, index) => data.question_remarks[index] || "")
 	} catch (e: any) {
 		error.value = e?.messages?.[0] || ""
 	} finally {
@@ -124,6 +145,53 @@ async function load() {
 	}
 }
 load()
+
+const canSubmit = computed(() => !!form.value?.is_reviewer && form.value.status !== "Completed")
+const total = computed(() => form.value?.questions.length || 0)
+const question = computed(() => form.value!.questions[current.value])
+const last = computed(() => current.value === total.value - 1)
+const rated = computed(() => ratings.value.filter(Boolean).length)
+const asWho = computed(() => (form.value?.relationship_type === "Peers" ? "a peer" : "line manager"))
+
+const crumbs = computed(() => {
+	if (!form.value) return [{ label: "Review" }]
+	const back = form.value.is_reviewer ? { label: "360 Feedback", route: "/pms/feedback" } : { label: "Form Submission Status", route: "/pms/review-status" }
+	return [back, { label: form.value.reviewee_name }]
+})
+
+/** Why the form cannot be filled in, when it cannot. */
+const note = computed(() => {
+	const f = form.value!
+	if (f.status === "Completed") {
+		const on = f.review_date ? ` on ${formatDate(f.review_date)}` : ""
+		return f.is_reviewer ? `You submitted this review${on}. It can no longer be changed.` : `Submitted${on}.`
+	}
+	return f.is_reviewer ? "" : `${f.reviewer_name} has not given this review yet.`
+})
+
+// The questions of one trait form a category; the dots show how far into it the reviewer is
+const category = computed(() => {
+	const name = (index: number) => form.value!.questions[index].question_trait || DEFAULT_CATEGORY
+	const own = name(current.value)
+	const members = form.value!.questions.map((_, index) => index).filter((index) => name(index) === own)
+	return { name: own, count: members.length, position: members.indexOf(current.value) + 1 }
+})
+
+function go(index: number) {
+	if (index >= 0 && index < total.value) current.value = index
+}
+
+function navClass(index: number) {
+	if (index === current.value) return "border-2 border-[#28a745] bg-ch-surface text-ch-ink"
+	if (ratings.value[index]) return "border-2 border-[#28a745] bg-[#28a745] text-white"
+	return "border border-ch-line bg-ch-surface text-ch-ink"
+}
+
+function avatarColour(name: string) {
+	let hash = 0
+	for (const char of name || "") hash = (hash * 31 + char.charCodeAt(0)) & 0xffff
+	return AVATAR_COLOURS[hash % AVATAR_COLOURS.length]
+}
 
 function confirmSubmit() {
 	dialog.confirm({
@@ -137,10 +205,9 @@ function confirmSubmit() {
 async function submit() {
 	submitting.value = true
 	try {
-		const answers = ratings.value.map((rating, index) => ({ rating: rating!, remarks: questionRemarks.value[index] || undefined }))
-		await submitReview(props.allocation, answers, remarks.value)
-		toast.success("Review submitted")
-		await load()
+		const answers = ratings.value.map((rating, index) => ({ rating: rating!, remarks: remarks.value[index] || undefined }))
+		await submitReview(props.allocation, answers, "")
+		finished.value = true
 	} finally {
 		submitting.value = false
 	}

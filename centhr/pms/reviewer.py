@@ -42,10 +42,10 @@ def get_feedback_home(employee: str | None) -> dict:
 	}
 
 
-def get_review_form(allocation: str, employee: str) -> dict:
+def get_review_form(allocation: str, employee: str | None) -> dict:
 	"""What a reviewer needs to give one review: who it is about and the questions. A review that was
-	given already comes back with its ratings, to read."""
-	doc = get_own_allocation(allocation, employee)
+	given already comes back with its ratings, to read. HR may read a review they were not asked to give."""
+	doc = get_readable_allocation(allocation, employee)
 	designation = frappe.db.get_value("Employee", doc.reviewee, "designation")
 	questions = frappe.get_all(
 		"PMS Questionnaire List",
@@ -61,6 +61,8 @@ def get_review_form(allocation: str, employee: str) -> dict:
 		"reviewee_name": doc.reviewee_name,
 		"reviewee_designation": designation,
 		"department": doc.department,
+		"reviewer_name": doc.reviewer_name,
+		"is_reviewer": doc.reviewer == employee,
 		"relationship_type": doc.relationship_type,
 		"fiscal_year": doc.fiscal_year,
 		"quarter": doc.quarter,
@@ -98,6 +100,16 @@ def submit_review(allocation: str, employee: str, answers: list[dict], remarks: 
 	review.insert()
 	review.submit()
 	return review.name
+
+
+def get_readable_allocation(allocation: str, employee: str | None):
+	"""The reviewer's own allocation, or one the user may read as HR (within their companies)."""
+	doc = frappe.get_doc(ALLOCATION, allocation)
+	if doc.docstatus == 1 and employee and doc.reviewer == employee:
+		return doc
+	if doc.docstatus == 1 and frappe.has_permission(ALLOCATION, "read", doc=doc):
+		return doc
+	frappe.throw(_("This review is not asked of you."), frappe.PermissionError)
 
 
 def get_own_allocation(allocation: str, employee: str | None):

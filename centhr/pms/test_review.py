@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from centhr.pms import review, reviewer, score_sheet
+from centhr.pms import review, reviewer, score_sheet, submission_status
 from centhr.pms.overall import OverallScores
 from centhr.pms.scoring import average_rating, rating_score, review_score
 from centhr.pms.testing import (
@@ -12,6 +12,7 @@ from centhr.pms.testing import (
 	make_employee,
 	make_settings,
 	make_uom,
+	make_user,
 	submit_kpi_result,
 )
 
@@ -258,8 +259,13 @@ class TestReviewCycle(IntegrationTestCase):
 
 		with self.assertRaises(frappe.PermissionError):
 			reviewer.submit_review(for_cal, team.ben.name, [{"rating": 5}, {"rating": 5}])
-		with self.assertRaises(frappe.PermissionError):
-			reviewer.get_review_form(for_cal, team.ann.name)
+		# Ann is not HR and was not asked to review Ann
+		frappe.set_user(make_user("pms-GuardAnn", ["Employee"]))
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				reviewer.get_review_form(for_cal, team.ann.name)
+		finally:
+			frappe.set_user("Administrator")
 		for ratings in ([6, 5], [0, 5], [3.5, 4], [5]):
 			with self.assertRaises(frappe.ValidationError, msg=ratings):
 				self.give(team, team.cal, ratings)
@@ -288,6 +294,35 @@ class TestReviewCycle(IntegrationTestCase):
 		self.assertEqual([(r.reviewee, r.status) for r in home["reviews"]], [(team.ann.name, "Pending")])
 		# A login without an employee has nobody to review
 		self.assertEqual(reviewer.get_feedback_home(None)["reviews"], [])
+
+	def test_hr_reads_a_review_but_only_the_reviewer_gives_it(self):
+		team = self.make_team("Read")
+		self.close(team)
+		self.give(team, team.boss, [4, 5])
+
+		form = reviewer.get_review_form(self.allocation_of(team, team.boss), None)
+
+		self.assertEqual((form["is_reviewer"], form["ratings"]), (False, [4, 5]))
+		with self.assertRaises(frappe.PermissionError):
+			reviewer.submit_review(self.allocation_of(team, team.ben), None, [{"rating": 5}, {"rating": 5}])
+
+	def test_submission_status_shows_each_review_and_its_rating(self):
+		team = self.make_team("Status")
+		self.close(team)
+		self.give(team, team.boss, [4, 5])
+
+		rows = submission_status.get_review_status(
+			{"fiscal_year": self.fiscal_year, "quarter": QUARTER, "department": team.department}
+		)
+
+		self.assertCountEqual(
+			[(r.reviewer, r.status, r.average_rating, r.rating_score) for r in rows],
+			[
+				(team.boss.name, "Completed", 4.5, 54),
+				(team.ben.name, "Pending", None, None),
+				(team.cal.name, "Pending", None, None),
+			],
+		)
 
 	# Results
 

@@ -97,12 +97,16 @@ export interface ReviewRow {
 	reviewee_name: string
 	reviewer?: string
 	reviewer_name?: string
+	company?: string
 	department: string | null
 	relationship_type: string
 	fiscal_year?: string
 	quarter?: string
 	status: "Pending" | "Completed"
 	review_date: string | null
+	/** Of a submitted review, on Form Submission Status. */
+	average_rating?: number | null
+	rating_score?: number | null
 }
 
 export function getReviewStatus(scope: QuarterScope) {
@@ -131,6 +135,9 @@ export interface ReviewForm {
 	reviewee_name: string
 	reviewee_designation: string | null
 	department: string | null
+	reviewer_name: string
+	/** False when HR reads a review someone else gives. */
+	is_reviewer: boolean
 	relationship_type: string
 	fiscal_year: string
 	quarter: string

@@ -3,7 +3,18 @@
 import frappe
 from frappe import _
 
-from centhr.pms import employees, export, kpi, overall, peers, permissions, review, reviewer, score_sheet
+from centhr.pms import (
+	employees,
+	export,
+	kpi,
+	overall,
+	peers,
+	permissions,
+	review,
+	reviewer,
+	score_sheet,
+	submission_status,
+)
 from centhr.pms.kpi_dashboard import TREND_CHOICES, KpiOverview
 from centhr.pms.overall import OverallScores
 from centhr.pms.period import QUARTERS, KpiMonth
@@ -195,29 +206,13 @@ def reopen_questionnaire(name: str) -> None:
 def get_review_status(
 	fiscal_year: str, quarter: str, company: str | None = None, department: str | None = None
 ) -> list[dict]:
-	"""Form Submission Status: every review asked for in the quarter and whether it is in."""
-	filters = {"fiscal_year": fiscal_year, "quarter": quarter, "docstatus": 1}
+	"""Form Submission Status: every review asked for in the quarter, whether it is in and its rating."""
+	filters = {"fiscal_year": fiscal_year, "quarter": quarter}
 	if company:
 		filters["company"] = company
 	if department:
 		filters["department"] = department
-	return frappe.get_list(
-		review.ALLOCATION,
-		filters=filters,
-		fields=[
-			"name",
-			"reviewee",
-			"reviewee_name",
-			"reviewer",
-			"reviewer_name",
-			"department",
-			"relationship_type",
-			"status",
-			"review_date",
-		],
-		order_by="reviewee_name asc, relationship_type asc",
-		limit=0,
-	)
+	return submission_status.get_review_status(filters)
 
 
 @frappe.whitelist()

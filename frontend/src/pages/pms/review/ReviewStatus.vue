@@ -16,36 +16,46 @@
 
 		<FilterBar v-model:search="search" :total="shown.length" :active="!!search || !!status" search-placeholder="Search employee or reviewer" noun="review" @clear="clearFilters" />
 
-		<DataTable
-			:columns="columns"
-			:rows="shown"
-			:loading="loading"
-			:error="error"
-			:clickable="false"
-			:show-clear="!!search || !!status"
-			empty-icon="lucide-clipboard-check"
-			:empty-message="rows.length ? 'No reviews match these filters' : 'No reviews asked for in this quarter yet'"
-			mobile-aside="status"
-			@clear-filters="clearFilters"
-		>
-			<template #cell-status="{ row }">
-				<StatusBadge :tone="row.status === 'Completed' ? 'green' : 'amber'" :status="row.status === 'Completed' ? 'Submitted' : 'Pending'" />
-			</template>
-		</DataTable>
+		<div class="flex flex-col gap-3 px-5 pb-6">
+			<div v-if="loading && !rows.length" class="flex justify-center py-16"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
+			<p v-else-if="error" class="py-16 text-center text-sm text-ch-red-ink">{{ error }}</p>
+			<div v-else-if="!departments.length" class="flex flex-col items-center gap-3 py-16 text-center">
+				<span class="lucide-clipboard-check size-6 text-ch-ink-4" />
+				<p class="text-sm text-ch-ink-2">{{ rows.length ? "No reviews match these filters" : "No reviews asked for in this quarter yet" }}</p>
+				<Button v-if="search || status" label="Clear filters" @click="clearFilters" />
+			</div>
+			<CollapsibleSection
+				v-for="department in departments"
+				:key="department.name"
+				:title="department.name"
+				:summary="`${department.given} of ${department.total} reviews in`"
+				:storage-key="`review-status-${department.name}`"
+			>
+				<div class="grid grid-cols-1 gap-3 2xl:grid-cols-2">
+					<ReviewStatusCard
+						v-for="person in department.people"
+						:key="person.reviewee"
+						:reviewee="person.reviewee"
+						:reviewee-name="person.revieweeName"
+						:rows="person.rows"
+					/>
+				</div>
+			</CollapsibleSection>
+		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Button } from "frappe-ui"
+import { Button, LoadingIndicator } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
-import DataTable, { type Column } from "@/components/DataTable.vue"
+import CollapsibleSection from "@/components/CollapsibleSection.vue"
 import FilterBar from "@/components/FilterBar.vue"
 import StatCard from "@/components/StatCard.vue"
-import StatusBadge from "@/components/StatusBadge.vue"
 import QuarterScopeBar from "./QuarterScopeBar.vue"
+import ReviewStatusCard from "./ReviewStatusCard.vue"
 import { getReviewStatus, type QuarterScope, type ReviewRow } from "@/data/pmsReview"
-import { formatDateShort, formatNumber } from "@/utils/format"
+import { formatNumber } from "@/utils/format"
 
 const scope = ref<QuarterScope>({ fiscalYear: "", quarter: "", company: "", department: "" })
 const ready = computed(() => !!scope.value.fiscalYear && !!scope.value.quarter)
@@ -89,12 +99,25 @@ function clearFilters() {
 	status.value = ""
 }
 
-const columns: Column[] = [
-	{ key: "reviewee_name", label: "Employee", width: "minmax(180px,1.6fr)" },
-	{ key: "reviewer_name", label: "Reviewer", width: "minmax(180px,1.6fr)" },
-	{ key: "relationship_type", label: "Reviews as", width: "130px", hideOnMobile: true, format: (v) => (v === "Peers" ? "Peer" : v) },
-	{ key: "department", label: "Department", width: "minmax(130px,1.1fr)", hideOnMobile: true, format: (v) => v || "—" },
-	{ key: "status", label: "Status", width: "120px" },
-	{ key: "review_date", label: "Submitted on", width: "130px", hideOnMobile: true, format: (v) => (v ? formatDateShort(v) : "—") },
-]
+interface Person {
+	reviewee: string
+	revieweeName: string
+	rows: ReviewRow[]
+}
+
+// By department, then a card per employee reviewed; the rows come sorted that way
+const departments = computed(() => {
+	const groups = new Map<string, Map<string, Person>>()
+	for (const row of shown.value) {
+		const department = row.department || "No department"
+		if (!groups.has(department)) groups.set(department, new Map())
+		const people = groups.get(department)!
+		if (!people.has(row.reviewee)) people.set(row.reviewee, { reviewee: row.reviewee, revieweeName: row.reviewee_name, rows: [] })
+		people.get(row.reviewee)!.rows.push(row)
+	}
+	return [...groups].map(([name, people]) => {
+		const rows = [...people.values()].flatMap((person) => person.rows)
+		return { name, people: [...people.values()], total: rows.length, given: rows.filter((row) => row.status === "Completed").length }
+	})
+})
 </script>
