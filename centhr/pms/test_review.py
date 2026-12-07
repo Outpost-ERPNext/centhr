@@ -279,6 +279,16 @@ class TestReviewCycle(IntegrationTestCase):
 		self.assertEqual([q.question for q in form["questions"]], [q["question"] for q in QUESTIONS])
 		self.assertEqual(form["ratings"], [])
 
+	def test_the_feedback_page_lists_the_reviews_asked_of_the_employee(self):
+		team = self.make_team("Home")
+		self.close(team)
+
+		home = reviewer.get_feedback_home(team.ben.name)
+		self.assertEqual((home["employee"], home["employee_name"]), (team.ben.name, team.ben.employee_name))
+		self.assertEqual([(r.reviewee, r.status) for r in home["reviews"]], [(team.ann.name, "Pending")])
+		# A login without an employee has nobody to review
+		self.assertEqual(reviewer.get_feedback_home(None)["reviews"], [])
+
 	# Results
 
 	def test_overall_score_joins_the_kpi_and_360_scores(self):

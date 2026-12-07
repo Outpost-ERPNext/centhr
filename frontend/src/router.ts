@@ -231,6 +231,8 @@ const routes: RouteRecordRaw[] = [
 				props: true,
 			},
 			{ path: "pms/review-status", name: "PmsReviewStatus", component: () => import("@/pages/pms/review/ReviewStatus.vue") },
+			// Every employee's start page for the 360 reviews asked of them
+			{ path: "pms/feedback", name: "Feedback360", component: () => import("@/pages/pms/review/FeedbackHome.vue") },
 			{ path: "pms/reviews", name: "MyReviews", component: () => import("@/pages/pms/review/MyReviews.vue") },
 			{
 				path: "pms/reviews/:allocation",

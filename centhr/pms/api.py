@@ -228,6 +228,12 @@ def get_my_reviews() -> list[dict]:
 
 
 @frappe.whitelist()
+def get_feedback_home() -> dict:
+	"""The 360 Feedback page of the logged-in employee. Open to every employee: the reviews are their own."""
+	return reviewer.get_feedback_home(permissions.get_employee(frappe.session.user))
+
+
+@frappe.whitelist()
 def get_review_form(allocation: str) -> dict:
 	return reviewer.get_review_form(allocation, permissions.get_employee(frappe.session.user))
 

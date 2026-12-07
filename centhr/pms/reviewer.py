@@ -28,6 +28,20 @@ def get_my_reviews(employee: str) -> list[dict]:
 	)
 
 
+def get_feedback_home(employee: str | None) -> dict:
+	"""The 360 Feedback page: who is signed in, their company's logo and the reviews asked of them.
+	A login that is not linked to an employee has nobody to review."""
+	if not employee:
+		return {"employee": None, "employee_name": None, "company_logo": None, "reviews": []}
+	name, company = frappe.db.get_value("Employee", employee, ["employee_name", "company"])
+	return {
+		"employee": employee,
+		"employee_name": name,
+		"company_logo": frappe.db.get_value("PMS Settings", company, "company_logo"),
+		"reviews": get_my_reviews(employee),
+	}
+
+
 def get_review_form(allocation: str, employee: str) -> dict:
 	"""What a reviewer needs to give one review: who it is about and the questions. A review that was
 	given already comes back with its ratings, to read."""

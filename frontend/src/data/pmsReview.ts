@@ -113,6 +113,18 @@ export function getMyReviews() {
 	return api<ReviewRow[]>(`${METHOD}.get_my_reviews`)
 }
 
+export interface FeedbackHome {
+	/** None when the login is not linked to an employee. */
+	employee: string | null
+	employee_name: string | null
+	company_logo: string | null
+	reviews: ReviewRow[]
+}
+
+export function getFeedbackHome() {
+	return api<FeedbackHome>(`${METHOD}.get_feedback_home`)
+}
+
 export interface ReviewForm {
 	allocation: string
 	reviewee: string

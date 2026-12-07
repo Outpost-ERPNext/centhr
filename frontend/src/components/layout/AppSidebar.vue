@@ -134,6 +134,8 @@ interface NavItem {
 	doctype?: string
 	/** Shown when the user can read at least one of these DocTypes. */
 	doctypes?: string[]
+	/** Shown to every user; the page shows only what is the user's own. */
+	everyone?: boolean
 	/** Pages opened from this item's page, which have no sidebar item of their own. */
 	activeOn?: string[]
 	/** A sub-menu inside the group, expanded and collapsed in place. */
@@ -205,6 +207,8 @@ const groups: { label: string; items: NavItem[] }[] = [
 		label: "Performance",
 		// In the order of the PMS menu the company sites have
 		items: [
+			// Reviewers often have no PMS role, so this is not tied to a DocType
+			{ label: "360 Feedback", icon: "lucide-messages-square", route: "/pms/feedback", everyone: true, activeOn: ["/pms/reviews"] },
 			{
 				label: "PMS",
 				icon: "lucide-star",
@@ -240,6 +244,7 @@ const visibleGroups = computed(() =>
 			items: g.items
 				.map((item) => (item.children ? { ...item, children: item.children.filter((c) => can(c.doctype).read) } : item))
 				.filter((item) => {
+					if (item.everyone) return true
 					if (item.children) return item.children.length > 0
 					if (item.doctypes) return item.doctypes.some((d) => can(d).read)
 					return can(item.doctype!).read
