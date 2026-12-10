@@ -24,7 +24,7 @@
 							<tr v-for="row in rows" :key="row.name" class="border-t border-ch-line">
 								<td class="px-3 py-1.5 font-medium text-ch-ink">{{ row.salary_structure }}</td>
 								<td class="px-3 py-1.5 text-ch-ink-2">
-									<template v-if="row.confidential">{{ row.batch_name }} batch · seen by {{ row.allowed_role }}</template>
+									<template v-if="row.confidential">{{ row.batch_name }} batch · seen by {{ roleNames(row).join(", ") || "—" }}</template>
 									<template v-else>—</template>
 								</td>
 								<td class="px-3 py-1.5 text-ch-ink-2">{{ row.auto_attendance ? "Marked automatically" : "—" }}</td>
@@ -56,7 +56,14 @@
 					</span>
 				</label>
 				<div v-if="editing.confidential" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-					<LinkField v-model="editing.allowed_role" doctype="Role" label="Role that may see them" required size="md" />
+					<MultiSelect
+						:model-value="roleNames(editing)"
+						:options="roleOptions"
+						label="Roles that may see them"
+						placeholder="Choose roles"
+						required
+						@update:model-value="(roles) => (editing!.allowed_roles = roles.map((role) => ({ role: String(role) })))"
+					/>
 					<FormControl v-model="editing.batch_name" label="Payroll batch" placeholder="For example: Confidential, Expat" required />
 				</div>
 				<label class="flex items-start gap-2">
@@ -64,8 +71,16 @@
 					<span>
 						<span class="text-ch-ink">Mark attendance automatically</span>
 						<span class="block text-ch-ink-3">
-							Daily, and from the Pre-Check Audit, unmarked working days become Present. Holidays, leave and open requests are left alone.
+							Daily, from the Pre-Check Audit and when payroll is generated, unmarked working days become Present. Holidays, leave and open
+							requests are left alone.
 						</span>
+					</span>
+				</label>
+				<label v-if="editing.auto_attendance" class="ml-6 flex items-start gap-2">
+					<Checkbox :model-value="!!editing.override_absent" @update:model-value="(value) => (editing!.override_absent = value ? 1 : 0)" />
+					<span>
+						<span class="text-ch-ink">Also mark Absent and Half Day as Present</span>
+						<span class="block text-ch-ink-3">Recorded absences are amended to Present. Leave is never changed.</span>
 					</span>
 				</label>
 				<label class="flex items-center gap-2 text-ch-ink-2">
@@ -84,33 +99,45 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from "vue"
-import { Button, Checkbox, Dialog, FormControl, dialog, toast } from "frappe-ui"
+import { computed, ref, watch } from "vue"
+import { Button, Checkbox, Dialog, FormControl, MultiSelect, dialog, toast } from "frappe-ui"
 import LinkField from "@/components/fields/LinkField.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
+import { api } from "@/data/api"
 import { useRecords } from "@/data/records"
 
-/** The company's Payroll Structure Rules: which salary structures are confidential, with their role
+/** The company's Payroll Structure Rules: which salary structures are confidential, with their roles
  * and batch, and which have attendance marked automatically. */
 const props = defineProps<{ company: string }>()
 const open = defineModel<boolean>("open", { default: false })
 
 const { rows, loading, saving, editing, rights, load, add, edit, save, remove } = useRecords<Record<string, any>>(
 	"Payroll Structure Rule",
-	["salary_structure", "company", "confidential", "allowed_role", "batch_name", "auto_attendance", "disabled"],
-	() => ({ confidential: 0, auto_attendance: 0, disabled: 0 })
+	["salary_structure", "company", "confidential", { allowed_roles: ["role"] }, "batch_name", "auto_attendance", "override_absent", "disabled"],
+	() => ({ confidential: 0, auto_attendance: 0, override_absent: 0, disabled: 0 })
 )
 const reload = () => load([["company", "=", props.company]])
 watch(open, (value) => {
 	if (!value) return
 	editing.value = null
 	reload()
+	loadRoles()
 })
+
+// Any of a confidential structure's roles lets a user see it
+const roleNames = (rule: Record<string, any>) => ((rule.allowed_roles || []) as { role: string }[]).map((row) => row.role).filter(Boolean)
+const roleOptions = ref<{ label: string; value: string }[]>([])
+async function loadRoles() {
+	if (roleOptions.value.length) return
+	// The link search, which needs only the select permission Desk users have on Role
+	const roles = await api<{ value: string }[]>("frappe.desk.search.search_link", { doctype: "Role", txt: "", page_length: 1000 })
+	roleOptions.value = roles.map((r) => ({ label: r.value, value: r.value }))
+}
 
 const structureFilters = computed(() => ({ company: props.company, docstatus: 1 }))
 const complete = computed(() => {
 	const rule = editing.value
-	return !!rule?.salary_structure && (!rule.confidential || !!(rule.allowed_role && rule.batch_name?.trim()))
+	return !!rule?.salary_structure && (!rule.confidential || !!(roleNames(rule).length && rule.batch_name?.trim()))
 })
 
 async function saveAndReload() {

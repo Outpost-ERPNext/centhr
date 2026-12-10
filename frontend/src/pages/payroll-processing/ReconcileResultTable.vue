@@ -31,6 +31,7 @@
 						<th class="px-3 py-2 text-right font-normal">Paid days (ERP / Excel)</th>
 						<th class="px-3 py-2 font-normal">Status</th>
 						<th class="px-3 py-2 font-normal">Differences &amp; remarks</th>
+						<th class="px-3 py-2 font-normal"><span class="sr-only">Salary slip</span></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -52,7 +53,9 @@
 									<span class="lucide-chevron-right size-4 transition-transform" :class="{ 'rotate-90': expanded === row.employee }" />
 								</button>
 							</td>
-							<td class="px-3 py-1.5 font-medium tabular-nums text-ch-ink">{{ row.employee }}</td>
+							<td class="px-3 py-1.5 font-medium tabular-nums text-ch-ink">
+								<a :href="href(routeFor('Employee', row.employee))" target="_blank" class="hover:underline" @click.stop>{{ row.employee }}</a>
+							</td>
 							<td class="px-3 py-1.5 text-ch-ink">{{ row.employee_name || "—" }}</td>
 							<td class="px-3 py-1.5 text-ch-ink-2">{{ row.department || "—" }}</td>
 							<td class="px-3 py-1.5 text-right tabular-nums">{{ money(row.erp_net_pay, row) }}</td>
@@ -62,17 +65,30 @@
 							<td class="px-3 py-1.5"><StatusBadge pill :tone="RECONCILE_TONES[row.status]" :status="row.status" /></td>
 							<td class="px-3 py-1.5 text-ch-ink-2">
 								<div v-for="remark in row.remarks" :key="remark">{{ remark }}</div>
+								<div v-if="row.sheet_remarks" class="italic text-ch-ink-3">Note: {{ row.sheet_remarks }}</div>
+							</td>
+							<td class="px-3 py-1.5 text-right">
+								<a
+									v-if="row.salary_slip"
+									:href="href(routeFor('Salary Slip', row.salary_slip))"
+									target="_blank"
+									class="inline-flex items-center gap-0.5 whitespace-nowrap text-ch-primary hover:underline"
+									:title="`Open salary slip ${row.salary_slip}`"
+									@click.stop
+								>
+									Slip <span class="lucide-arrow-up-right size-3.5" aria-hidden="true" />
+								</a>
 							</td>
 						</tr>
 						<tr v-if="expanded === row.employee" class="border-t border-ch-line bg-ch-subtle">
 							<td />
-							<td colspan="9" class="px-3 py-3">
-								<ReconcileComponents :row="row" />
+							<td colspan="10" class="px-3 py-3">
+								<ReconcileComponents :row="row" :can-map="!!scope.company" @map-columns="emit('map-columns')" />
 							</td>
 						</tr>
 					</template>
 					<tr v-if="!shown.length">
-						<td colspan="10" class="px-3 py-6 text-center text-ch-ink-3">Nothing in this group</td>
+						<td colspan="11" class="px-3 py-6 text-center text-ch-ink-3">Nothing in this group</td>
 					</tr>
 				</tbody>
 			</table>
@@ -82,16 +98,28 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
+import { useRouter } from "vue-router"
 import { Button, Dropdown } from "frappe-ui"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { RECONCILE_STATUSES, RECONCILE_TONES, exportReconciliation, type Reconciliation, type ReconcileRow, type ReconcileStatus } from "@/data/masterSheet"
 import type { Scope } from "@/data/payrollDashboard"
 import { formatCurrency, formatNumber } from "@/utils/format"
+import { routeFor } from "@/utils/routes"
 import ReconcileComponents from "./ReconcileComponents.vue"
 
+/** What to show first: a status and an employee, whose salary components open at once. */
+export interface ReconcileFocus {
+	status?: ReconcileStatus
+	employee?: string
+}
+
 /** The reconciled employees: by status, searchable, with each one's salary components a click away. */
-const props = defineProps<{ scope: Scope; rows: ReconcileRow[]; summary: NonNullable<Reconciliation["summary"]> }>()
+const props = defineProps<{ scope: Scope; rows: ReconcileRow[]; summary: NonNullable<Reconciliation["summary"]>; focus?: ReconcileFocus | null }>()
+const emit = defineEmits<{ "map-columns": [] }>()
+const router = useRouter()
+/** Links open in a new tab, so the dialog and the dashboard stay as they are. */
+const href = (route: string | null) => (route ? router.resolve(route).href : undefined)
 
 const LABELS: Record<ReconcileStatus, string> = {
 	Discrepancy: "Discrepancies",
@@ -108,6 +136,16 @@ const downloading = ref(false)
 watch(
 	() => props.rows,
 	() => (expanded.value = null)
+)
+watch(
+	() => props.focus,
+	(focus) => {
+		if (!focus) return
+		filter.value = focus.status || "All"
+		search.value = focus.employee || ""
+		expanded.value = focus.employee && props.rows.some((r) => r.employee === focus.employee && r.components.length) ? focus.employee : null
+	},
+	{ immediate: true }
 )
 
 const tabs = computed(() => [

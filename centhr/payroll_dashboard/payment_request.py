@@ -26,6 +26,8 @@ FIELDS = [
 	"approved_on",
 	"rejection_reason",
 	"creation",
+	"period_from",
+	"period_to",
 ]
 
 
@@ -52,13 +54,21 @@ def request_for_run(entry, payment_account: str | None = None) -> str:
 
 
 def request_for_obligation(
-	obligation, amount: float, payment_account: str, reference: str | None = None, period=None
+	obligation,
+	amount: float,
+	payment_account: str,
+	reference: str | None = None,
+	period=None,
+	purpose: str | None = None,
+	schedule: dict | None = None,
 ) -> str:
-	purpose = _("Remittance of {0}").format(obligation.obligation_name)
-	if period:
-		purpose = _("{0}, accrued {1} to {2}").format(
-			purpose, frappe.format(period.from_date, "Date"), frappe.format(period.to_date, "Date")
-		)
+	"""`schedule` holds the employees whose share the amount remits, for the approver to review."""
+	if not purpose:
+		purpose = _("Remittance of {0}").format(obligation.obligation_name)
+		if period:
+			purpose = _("{0}, accrued {1} to {2}").format(
+				purpose, frappe.format(period.from_date, "Date"), frappe.format(period.to_date, "Date")
+			)
 	return (
 		frappe.get_doc(
 			{
@@ -70,6 +80,11 @@ def request_for_obligation(
 				"payment_account": payment_account,
 				"reference": reference or None,
 				"purpose": purpose,
+				"period_from": period.from_date if period else None,
+				"period_to": period.to_date if period else None,
+				"employees": (schedule or {}).get("rows", []),
+				"includes_unallocated": int(bool((schedule or {}).get("unallocated"))),
+				"unallocated_amount": (schedule or {}).get("unallocated") or 0,
 			}
 		)
 		.insert()
@@ -118,7 +133,18 @@ def get_requests(request_type: str, subjects: list[str], limit: int = 0) -> list
 	)
 	can_decide = can_approve()
 	names = {user: full_name(user) for row in rows for user in (row.requested_by, row.approved_by) if user}
+	# A request that names its employees, such as a statutory remittance, says how many
+	counts = dict(
+		frappe.get_all(
+			"Payment Request Employee",
+			filters={"parenttype": DOCTYPE, "parent": ["in", [row.name for row in rows] or [""]]},
+			fields=["parent", {"COUNT": "*", "as": "count"}],
+			group_by="parent",
+			as_list=True,
+		)
+	)
 	for row in rows:
+		row.employee_count = counts.get(row.name, 0)
 		row.requested_by_name = names.get(row.requested_by)
 		row.approved_by_name = names.get(row.approved_by)
 		row.can_decide = can_decide and row.status == PENDING

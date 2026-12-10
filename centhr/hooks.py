@@ -300,7 +300,12 @@ doc_events = {
 		"on_update": "centhr.api.update.salary_structure.enqueue_salary_structure_update",
 		"on_cancel": "centhr.api.update.salary_structure.enqueue_salary_structure_update",
 		"on_update_after_submit": "centhr.api.update.salary_structure.enqueue_salary_structure_update",
-		"on_trash": "centhr.api.delete.salary_structure.enqueue_salary_structure_delete",
+		"on_trash": [
+			"centhr.api.delete.salary_structure.enqueue_salary_structure_delete",
+			# Confidential rules name their structure (Payroll Structure Rule)
+			"centhr.payroll_dashboard.confidential.on_structure_change",
+		],
+		"after_rename": "centhr.payroll_dashboard.confidential.on_structure_change",
 	},
 	"Salary Structure Assignment": {
 		"after_insert": "centhr.api.post.salary_structure_assignment.enqueue_salary_structure_assignment_sync",
@@ -322,6 +327,10 @@ doc_events = {
 		"on_cancel": "centhr.api.update.payroll_entry.enqueue_payroll_entry_update",
 		"on_update_after_submit": "centhr.api.update.payroll_entry.enqueue_payroll_entry_update",
 		"on_trash": "centhr.api.delete.payroll_entry.enqueue_payroll_entry_delete",
+	},
+	# Only the roles CentHr Settings names may submit salary slips, wherever they are submitted
+	"Salary Slip": {
+		"before_submit": "centhr.payroll_dashboard.permissions.check_slip_submission",
 	},
 	# The PMS DocTypes are added below, see PMS_SYNC_EVENTS
 	# A payment request is Paid once the bank entry made for it is submitted

@@ -10,15 +10,87 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.utils import flt
+from frappe.utils.xlsxutils import build_xlsx_response
 
 from centhr.payroll_dashboard.scope import SLIP_FIELDS, Scope
 
 # Below this, a difference is rounding
 TOLERANCE = 1
+VIEWS = ("account", "journal", "employee")
+# The rows of each view, and their status field
+VIEW_ROWS = {"account": ("accounts", "status"), "journal": ("journals", "status"), "employee": ("rows", "journal_status")}
+# What the search box looks in, per view
+SEARCH_FIELDS = {
+	"account": ("account", "components"),
+	"journal": ("journal_entry", "payroll_entries"),
+	"employee": ("employee", "employee_name", "department", "journal_entry", "name"),
+}
+# (label, field) of each view's columns in the Excel export
+EXPORT_COLUMNS = {
+	"account": [
+		("GL Account", "account"),
+		("Side", "side"),
+		("Salary Components", "components"),
+		("Salary Register", "register"),
+		("GL", "gl"),
+		("Variance", "variance"),
+		("Status", "status"),
+	],
+	"journal": [
+		("Journal Entry", "journal_entry"),
+		("Payroll Entry", "payroll_entries"),
+		("Salary Slips", "slips"),
+		("Net Pay (Register)", "register"),
+		("Payroll Payable (GL)", "gl"),
+		("Variance", "variance"),
+		("Status", "status"),
+	],
+	"employee": [
+		("Employee", "employee"),
+		("Employee Name", "employee_name"),
+		("Department", "department"),
+		("Salary Slip", "name"),
+		("Earnings", "gross_pay"),
+		("Earnings (GL)", "journal_earnings"),
+		("Earnings Variance", "earnings_variance"),
+		("Deductions", "total_deduction"),
+		("Deductions (GL)", "journal_deductions"),
+		("Deductions Variance", "deductions_variance"),
+		("Net Pay", "net_pay"),
+		("Payable (GL)", "journal_net"),
+		("Net Variance", "variance"),
+		("Journal Entry", "journal_entry"),
+		("Status", "journal_status"),
+	],
+}
 
 
 def reconcile(scope: Scope) -> dict:
 	return GLReco(scope).run()
+
+
+def view_rows(result: dict, view: str, status: str | None = None, search: str | None = None) -> list[dict]:
+	"""The rows of one view of the reco, of one status and holding the search text, if given."""
+	if view not in VIEWS:
+		frappe.throw(_("Unknown reco view {0}.").format(view))
+	key, status_field = VIEW_ROWS[view]
+	rows = result[key]
+	if status and status != "All":
+		rows = [row for row in rows if row.get(status_field) == status]
+	term = (search or "").strip().lower()
+	if term:
+		rows = [row for row in rows if any(term in str(row.get(f) or "").lower() for f in SEARCH_FIELDS[view])]
+	return rows
+
+
+def export(scope: Scope, view: str, status: str | None = None, search: str | None = None) -> None:
+	"""One view of the reco as an Excel sheet, with the rows the page shows."""
+	frappe.has_permission("Salary Slip", "read", throw=True)
+	rows = view_rows(reconcile(scope), view, status, search)
+	columns = EXPORT_COLUMNS[view]
+	data = [[_(label) for label, _field in columns]]
+	data += [[row.get(field) for _label, field in columns] for row in rows]
+	build_xlsx_response(data, f"Salary Register vs GL {scope.from_date} to {scope.to_date}")
 
 
 class GLReco:
@@ -216,29 +288,60 @@ class GLReco:
 
 	def by_employee(self, lines: list, gl: list, payable_accounts: set, journals: list) -> list[dict]:
 		"""Per slip. A journal booked per employee is compared employee by employee; one booked in a
-		single line for the run can only be checked as a whole, so its slips share its status."""
+		single line for the run can only be checked as a whole, so its slips share its status.
+
+		Earnings and deductions are compared too, on the accounts the journal books with the
+		employee as party. HRMS names the party only on party accounts, so expense lines usually
+		have none; where the journal has no such line for a side, that side is not compared."""
 		net = defaultdict(float)
 		for line in lines:
 			net[(line.journal_entry, line.employee)] += line.signed
 		credited = defaultdict(float)
+		# (journal, account) booked with an employee as party, outside payroll payable
+		party_accounts = set()
+		booked = {"earnings": defaultdict(float), "deductions": defaultdict(float)}
 		for line in gl:
-			if line.account in payable_accounts and line.party_type == "Employee" and line.party:
+			if line.party_type != "Employee" or not line.party:
+				continue
+			if line.account in payable_accounts:
 				credited[(line.parent, line.party)] -= line.signed
+				continue
+			party_accounts.add((line.parent, line.account))
+			booked["earnings"][(line.parent, line.party)] += flt(line.debit)
+			booked["deductions"][(line.parent, line.party)] += flt(line.credit)
+		register = {"earnings": defaultdict(float), "deductions": defaultdict(float)}
+		compared = {"earnings": set(), "deductions": set()}
+		for line in lines:
+			if (line.journal_entry, line.account) in party_accounts:
+				register[line.parentfield][(line.journal_entry, line.employee)] += flt(line.amount)
+				compared[line.parentfield].add(line.journal_entry)
+		for side in ("earnings", "deductions"):
+			compared[side].update(journal for (journal, _party), amount in booked[side].items() if amount)
 		journal_status = {j["journal_entry"]: j for j in journals}
 
 		rows = []
 		for slip in self.slips:
 			row = dict(slip)
 			journal = journal_status.get(slip.journal_entry)
+			row.update(
+				journal_earnings=None, earnings_variance=None, journal_deductions=None, deductions_variance=None
+			)
 			if not slip.journal_entry:
 				row.update(journal_net=None, variance=None, journal_status="Missing JV")
 			elif journal and journal["employee_wise"]:
 				key = (slip.journal_entry, slip.employee)
 				variance = flt(credited[key] - net[key], 2)
+				variances = [variance]
+				for side in ("earnings", "deductions"):
+					if slip.journal_entry in compared[side]:
+						side_variance = flt(booked[side][key] - register[side][key], 2)
+						row[f"journal_{side}"] = booked[side][key]
+						row[f"{side}_variance"] = side_variance
+						variances.append(side_variance)
 				row.update(
 					journal_net=credited[key],
 					variance=variance,
-					journal_status="Matched" if abs(variance) < TOLERANCE else "Variance",
+					journal_status="Matched" if all(abs(v) < TOLERANCE for v in variances) else "Variance",
 				)
 			else:
 				matched = bool(journal) and journal["status"] == "Matched"

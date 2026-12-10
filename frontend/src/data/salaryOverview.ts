@@ -23,6 +23,8 @@ export interface SalaryRow {
 	base: number | null
 	currency: string | null
 	effective_from: string | null
+	/** The assignment's payroll payable account, or else the company's. */
+	payable_account: string | null
 	salary_slip: string | null
 	slip_status: string | null
 	gross_pay: number | null
@@ -86,6 +88,9 @@ export const COLUMNS = {
 	total_deduction: money("total_deduction", "Deductions"),
 	net_pay: money("net_pay", "Net pay"),
 	effective_from: { key: "effective_from", label: "Effective since", width: "110px", sortable: true, format: (v) => formatDateShort(v) },
+	date_of_joining: { key: "date_of_joining", label: "Joined", width: "110px", sortable: true, format: (v) => formatDateShort(v) },
+	relieving_date: { key: "relieving_date", label: "Relieved", width: "110px", sortable: true, format: (v) => formatDateShort(v) },
+	payable_account: { key: "payable_account", label: "Payable account", width: "minmax(150px,1.2fr)", sortable: true, hideOnMobile: true, format: (v) => accountLabel(v) },
 	slip_status: { key: "slip_status", label: "Payroll status", width: "110px", sortable: true },
 	actions: { key: "actions", label: "", width: "200px", align: "right" },
 } satisfies Record<string, Column>
@@ -103,6 +108,38 @@ export function compareRows(a: SalaryRow, b: SalaryRow, key: string): number {
 /** A right-aligned amount in the row's currency. */
 function money(key: string, label: string): Column {
 	return { key, label, width: "130px", align: "right", sortable: true, format: (v, r) => formatCurrency(v, r.currency) }
+}
+
+export interface DepartmentGroup {
+	key: string
+	label: string
+	rows: SalaryRow[]
+	submitted: number
+	draft: number
+	pending: number
+}
+
+/** Rows by department, in name order with employees without one last, each with its payroll progress. */
+export function groupByDepartment(rows: SalaryRow[]): DepartmentGroup[] {
+	const groups = new Map<string, SalaryRow[]>()
+	for (const row of rows) groups.set(row.department || "", [...(groups.get(row.department || "") || []), row])
+	return [...groups.entries()]
+		.sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)))
+		.map(([department, members]) => ({
+			key: department || "-",
+			label: department || "No department",
+			rows: members,
+			submitted: members.filter((r) => r.slip_status === "Submitted").length,
+			draft: members.filter((r) => r.slip_status === "Draft").length,
+			pending: members.filter((r) => r.status === "Active" && !r.salary_slip).length,
+		}))
+}
+
+/** The part of an account name people recognise it by: "2100 - Payroll Payable - AC" reads "Payroll Payable". */
+export function accountLabel(account: string | null): string {
+	if (!account) return ""
+	const parts = account.split(" - ")
+	return parts.length > 2 ? parts.slice(1, -1).join(" - ") : account
 }
 
 export function inPeriod(date: string | null, period: Period): boolean {

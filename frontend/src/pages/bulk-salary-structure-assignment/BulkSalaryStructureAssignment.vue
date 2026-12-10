@@ -162,8 +162,10 @@ const API = "centhr.api.bulk_salary_structure_assignment"
 type Created = { name: string; employee: string; employee_name?: string }
 type RunResult = { queued: boolean; created?: Created[]; failed?: string[] }
 
-// Employees ticked on the Payroll Dashboard's audit; they are chosen here once the list shows them
-const preselected = String(useRoute().query.employees || "").split(",").filter(Boolean)
+// Employees ticked on the Payroll Dashboard's audit; they are chosen here once the list shows them.
+// The audit also passes its company and the first day of its pay cycle
+const query = useRoute().query
+const preselected = String(query.employees || "").split(",").filter(Boolean)
 const ready = ref(false)
 const doc = ref<Record<string, any>>({})
 const rows = ref<Record<string, any>[]>([])
@@ -177,12 +179,14 @@ const result = ref<{ title: string; created: Created[]; failed: string[] } | nul
 
 loadMeta(DT).then(() => {
 	doc.value = newDoc(DT)
+	if (typeof query.company === "string") doc.value.company = query.company
+	if (typeof query.from_date === "string") doc.value.from_date = query.from_date
 	ready.value = true
 })
 
 // As in bulk_salary_structure_assignment.js
 const linkFilters = {
-	salary_structure: () => ({ docstatus: 1, is_active: "Yes" }),
+	salary_structure: (d: Record<string, any>) => ({ docstatus: 1, is_active: "Yes", ...(d.company ? { company: d.company } : {}) }),
 	income_tax_slab: (d: Record<string, any>) => ({ company: d.company, disabled: 0, docstatus: 1, currency: d.currency }),
 	payroll_payable_account: (d: Record<string, any>) => ({
 		company: d.company,

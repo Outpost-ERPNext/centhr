@@ -11,10 +11,24 @@
 				<StatCard label="Contributing employees" :value="formatNumber(breakdown.employees)" />
 				<StatCard label="Avg / employee" :value="money(breakdown.employees ? breakdown.total / breakdown.employees : 0)" />
 			</div>
+			<div v-if="breakdown.difference && breakdown.direct_entries.length" class="flex flex-wrap items-center gap-1.5">
+				<span class="text-ch-ink-3">Booked without a slip by</span>
+				<a
+					v-for="entry in breakdown.direct_entries"
+					:key="`${entry.voucher_type}-${entry.voucher_no}`"
+					:href="voucherRoute(entry)"
+					target="_blank"
+					class="inline-flex items-center gap-1 rounded-full border border-ch-line bg-ch-subtle px-2 py-0.5 text-[12px] text-ch-ink-2 hover:text-ch-ink hover:underline"
+					:title="`${entry.voucher_type} ${entry.voucher_no}, ${formatDate(entry.date)}`"
+				>
+					<span class="font-medium">{{ entry.voucher_no }}</span>
+					<span class="tabular-nums">{{ money(entry.amount) }}</span>
+				</a>
+			</div>
 			<div class="flex flex-wrap items-center gap-2">
 				<p class="mr-auto min-w-0 flex-1 basis-64 text-ch-ink-3">
-					<template v-if="breakdown.components.length">Salary components booked to the liability account: {{ breakdown.components.join(", ") }}.</template>
-					<template v-else>No salary component is booked to this obligation's liability account, so nothing comes from salary slips.</template>
+					<template v-if="breakdown.components.length">Salary components booked to the liability accounts: {{ breakdown.components.join(", ") }}.</template>
+					<template v-else>No salary component is booked to this obligation's liability accounts, so nothing comes from salary slips.</template>
 				</p>
 				<div class="relative w-60">
 					<span class="lucide-search pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ch-ink-3" />
@@ -77,7 +91,7 @@
 import { computed, ref, watch } from "vue"
 import { Button, Dialog, LoadingIndicator } from "frappe-ui"
 import StatCard from "@/components/StatCard.vue"
-import { exportObligationBreakdown, getObligationBreakdown, type Obligation, type ObligationBreakdown, type Scope } from "@/data/payrollDashboard"
+import { exportObligationBreakdown, getObligationBreakdown, type Obligation, type ObligationBreakdown, type Scope, type Voucher } from "@/data/payrollDashboard"
 import { formatCurrency, formatDate, formatNumber } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
 
@@ -103,7 +117,9 @@ watch(
 	{ immediate: true }
 )
 
-const money = (value: number) => formatCurrency(value, breakdown.value?.rows[0]?.currency)
+const money = (value: number) => formatCurrency(value, props.obligation?.currency || breakdown.value?.rows[0]?.currency)
+/** Desk opens a voucher by the slug of its DocType. */
+const voucherRoute = (voucher: Voucher) => `/desk/${voucher.voucher_type.toLowerCase().replace(/ /g, "-")}/${encodeURIComponent(voucher.voucher_no)}`
 
 async function exportRows() {
 	exporting.value = true

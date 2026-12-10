@@ -1,8 +1,24 @@
 <p>{{ _("Hello {0},").format(recipient_name) }}</p>
 <p>{{ intro }}</p>
+{% if dates %}
 <ul>
-{% for item in items %}
-	<li>{{ item }}</li>
+{% for date in dates %}
+	<li>{{ date }}</li>
 {% endfor %}
 </ul>
+{% endif %}
+{% if items %}
+<ul>
+{% for item in items %}
+	{% if item is mapping %}
+	<li>{{ item.text }}{% if item.url %} · <a href="{{ item.url }}">{{ item.document }}</a>{% endif %}</li>
+	{% else %}
+	<li>{{ item }}</li>
+	{% endif %}
+{% endfor %}
+</ul>
+{% endif %}
+{% if action_url %}
+<p><a href="{{ action_url }}" style="display: inline-block; padding: 8px 14px; border-radius: 6px; background: #171717; color: #ffffff; text-decoration: none;">{{ action_label }}</a></p>
+{% endif %}
 <p>{{ _("Payroll for {0} to {1} waits for this.").format(from_date, to_date) }}</p>

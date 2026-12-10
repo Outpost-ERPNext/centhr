@@ -32,7 +32,7 @@
 			<StatCard icon="lucide-calendar-clock" label="Deadline status" :value="overallStatus" :tone="STATUS_TONES[overallStatus]" :sub="statusNote" :loading="loading" />
 		</div>
 
-		<TabPanel title="Statutory obligations" icon="lucide-shield" :count="obligations.length" hint="Credits and debits to each obligation's liability account in the period">
+		<TabPanel title="Statutory obligations" icon="lucide-shield" :count="obligations.length" hint="What the period's payroll accrued to each obligation's liability accounts, and what was remitted in the period">
 			<template #actions>
 				<Button size="sm" icon-left="lucide-rotate-ccw" label="Refresh" :loading="loading" @click="refresh" />
 				<Button size="sm" icon-left="lucide-settings" label="Configure obligations" @click="configOpen = true" />
@@ -41,13 +41,16 @@
 			<DataTable
 				v-else
 				:columns="columns"
-				:rows="obligations"
+				:rows="sortedObligations"
+				:sort-field="sort.field.value"
+				:sort-order="sort.order.value"
 				:loading="loading"
 				:error="error"
 				:clickable="false"
 				empty-icon="lucide-shield"
 				empty-message="No statutory obligations set up. Use Configure obligations to add pension, tax and levies."
 				min-width="1100px"
+				@sort="sort.toggle"
 			>
 				<template #cell-obligation_name="{ row }">
 					<div class="flex min-w-0 items-center gap-2.5">
@@ -66,7 +69,9 @@
 									Breakdown
 								</button>
 							</div>
-							<div class="truncate text-[12px] text-ch-ink-3" :title="row.liability_account">{{ row.frequency }} obligation · {{ row.liability_account }}</div>
+							<div class="truncate text-[12px] text-ch-ink-3" :title="row.accounts.join('\n')">
+								{{ row.frequency === "No deadline" ? "No deadline" : `${row.frequency} obligation` }} · {{ accountsNote(row as Obligation) }}
+							</div>
 						</div>
 					</div>
 				</template>
@@ -103,7 +108,7 @@
 							:class="deadlineClass(row as Obligation)"
 						>
 							<span class="lucide-calendar-days size-3" aria-hidden="true" />
-							{{ formatDateShort(row.deadline) }}
+							{{ row.deadline ? formatDateShort(row.deadline) : "No deadline" }}
 						</span>
 						<span class="text-[12px] text-ch-ink-3">{{ deadlineNote(row as Obligation) }}</span>
 					</div>
@@ -141,6 +146,7 @@ import { Button, DatePicker } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import StatCard from "@/components/StatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
+import { sortRows, useSort } from "@/data/clientTable"
 import { cycleLabel } from "@/data/payroll"
 import { DASHBOARD, REQUEST_TONES, getCompliance, useTabData, type Obligation, type Scope } from "@/data/payrollDashboard"
 import { formatCurrency, formatDateShort, pickerDateFormat } from "@/utils/format"
@@ -195,12 +201,19 @@ const statusNote = computed(() => {
 
 const deadlineClass = (row: Obligation) => `bg-ch-${STATUS_TONES[row.status]}-bg text-ch-${STATUS_TONES[row.status]}-ink`
 
-/** "3 days late", "Due today" or "Due in 12 days". */
+/** "3 days late", "Due today", "Due in 12 days", or "Never overdue" without a deadline. */
 function deadlineNote(row: Obligation) {
 	if (row.status === "Settled") return "Settled"
+	if (row.days_left === null) return "Never overdue"
 	if (row.days_left < 0) return `${plural(-row.days_left, "day")} late`
 	return row.days_left ? `Due in ${plural(row.days_left, "day")}` : "Due today"
 }
+
+/** The liability account, or the first one and how many more. */
+const accountsNote = (row: Obligation) => (row.accounts.length > 1 ? `${row.accounts[0]} + ${row.accounts.length - 1} more` : row.accounts[0] || row.liability_account)
+
+const sort = useSort()
+const sortedObligations = computed(() => sortRows(obligations.value, sort.field.value, sort.order.value))
 
 const named = (rows: Obligation[]) => rows.map((o) => `${o.obligation_name} (${deadlineNote(o).toLowerCase()})`).join(", ")
 /** What needs paying first, in one sentence. */
@@ -223,14 +236,14 @@ const requesting = ref<Obligation | null>(null)
 const vouchers = ref<string | null>(null)
 const shownVouchers = computed(() => obligations.value.find((o) => o.name === vouchers.value) || null)
 
-const amount = (label: string, key: string): Column => ({ key, label, width: "minmax(110px,1fr)", align: "right", format: (v, r) => formatCurrency(v, r.currency) })
+const amount = (label: string, key: string): Column => ({ key, label, width: "minmax(110px,1fr)", align: "right", format: (v, r) => formatCurrency(v, r.currency), sortable: true })
 const columns: Column[] = [
-	{ key: "obligation_name", label: "Statutory obligation", width: "minmax(230px,2fr)" },
+	{ key: "obligation_name", label: "Statutory obligation", width: "minmax(230px,2fr)", sortable: true },
 	amount("Payable (Cr)", "payable"),
 	{ key: "accruals", label: "Accrual vouchers", width: "120px" },
 	amount("Remitted (Dr)", "remitted"),
 	amount("Balance", "balance"),
-	{ key: "deadline", label: "Due deadline", width: "130px" },
+	{ key: "deadline", label: "Due deadline", width: "130px", sortable: true },
 	{ key: "actions", label: "", width: "270px", align: "right" },
 ]
 </script>

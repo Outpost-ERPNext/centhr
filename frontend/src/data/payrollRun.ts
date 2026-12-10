@@ -22,12 +22,16 @@ export interface PayrollRun {
 	/** The newest payment request of the run, whatever its state. */
 	payment_request: PaymentRequest | null
 	has_withheld_salaries: boolean
+	/** Employees of the run without a salary slip, after a partial failure or a deleted slip. */
+	missing_slips: number
+	/** Submitted slips that no accrual journal entry booked yet. */
+	unbooked_slips: number
 	next_step: StepKey | null
 }
 
 export type PayrollBatch = string
 
-export type StepKey = "submit" | "create_slips" | "submit_slips" | "payment_request" | "bank_entry" | "release_withheld" | "cancel"
+export type StepKey = "submit" | "create_slips" | "submit_slips" | "book_accrual" | "payment_request" | "bank_entry" | "release_withheld" | "cancel"
 
 interface Step {
 	label: string
@@ -47,7 +51,12 @@ export const STEPS: Record<StepKey, Step> = {
 	create_slips: {
 		label: "Create salary slips",
 		icon: "lucide-refresh-cw",
-		confirm: "Create the salary slips of this payroll entry again?",
+		confirm: "Create the salary slips this payroll entry is missing? Slips that exist are kept as they are.",
+	},
+	book_accrual: {
+		label: "Book accrual",
+		icon: "lucide-book-open",
+		confirm: "Book the accrual of the submitted salary slips that have none yet? A journal entry is made for them, as when the slips are submitted from the run.",
 	},
 	submit_slips: {
 		label: "Submit salary slips",
@@ -97,8 +106,16 @@ export function getPayrollRuns(company: string, from: string, to: string) {
 	return api<PayrollRun[]>("centhr.api.payroll.get_payroll_runs", { company, start_date: from, end_date: to })
 }
 
+/** What generating payroll did before and besides creating the entries. */
+interface GenerateNotes {
+	advances_recovered: number
+	/** Days marked Present for employees on an auto-attendance salary structure. */
+	attendance_marked: number
+}
+
+/** A batch can get more than one entry: one per payroll payable account and currency. `runs` names them all. */
 export function generatePayroll(company: string, from: string, to: string, batch: PayrollBatch) {
-	return api<PayrollRun & { advances_recovered: number }>("centhr.api.payroll.generate_payroll", {
+	return api<PayrollRun & GenerateNotes & { runs: string[] }>("centhr.api.payroll.generate_payroll", {
 		company,
 		start_date: from,
 		end_date: to,
@@ -112,4 +129,12 @@ export function runPayrollStep(name: string, step: StepKey, paymentAccount?: str
 		step,
 		payment_account: paymentAccount || undefined,
 	})
+}
+
+/** Every batch with someone waiting, in one go; a batch that fails or has nobody does not stop the others. */
+export function generatePayrollBatches(company: string, from: string, to: string) {
+	return api<GenerateNotes & { outcomes: { batch: PayrollBatch; runs?: string[]; skipped?: string; error?: string }[] }>(
+		"centhr.api.payroll.generate_payroll_batches",
+		{ company, start_date: from, end_date: to }
+	)
 }

@@ -29,11 +29,20 @@
 
 			<div class="ml-auto flex items-center gap-1.5">
 				<Button
+					v-if="canCreateMissing"
+					:icon-left="STEPS.create_slips.icon"
+					:label="`Create ${formatNumber(run.missing_slips)} missing ${run.missing_slips === 1 ? 'slip' : 'slips'}`"
+					:disabled="busy"
+					@click="start('create_slips')"
+				/>
+				<Button
 					v-if="run.next_step"
 					variant="solid"
 					:icon-left="STEPS[run.next_step].icon"
 					:label="STEPS[run.next_step].label"
 					:loading="busy"
+					:disabled="stepBlocked"
+					:tooltip="stepBlocked ? 'You may not submit salary slips' : undefined"
 					@click="start(run.next_step)"
 				/>
 				<Button
@@ -57,6 +66,10 @@
 			</li>
 		</ol>
 
+		<p v-if="run.unbooked_slips" class="text-ch-amber-ink">
+			{{ formatNumber(run.unbooked_slips) }} submitted {{ run.unbooked_slips === 1 ? "slip has" : "slips have" }} no accrual journal entry yet.
+			Book the accrual before the payment is requested.
+		</p>
 		<p v-if="run.status === 'Queued'" class="flex items-center gap-2 text-ch-amber-ink">
 			<LoadingIndicator class="size-3.5" /> Working in the background. This updates by itself.
 		</p>
@@ -105,7 +118,11 @@ import { routeFor } from "@/utils/routes"
 import PaymentRequestLine from "./PaymentRequestLine.vue"
 import PayoutListDialog from "./PayoutListDialog.vue"
 
-const props = defineProps<{ run: PayrollRun }>()
+const props = defineProps<{
+	run: PayrollRun
+	/** False when the user may not submit salary slips; the Submit step is then disabled. */
+	canSubmitSlips?: boolean
+}>()
 const emit = defineEmits<{ changed: [run: PayrollRun]; "show-slips": [payrollEntry: string] }>()
 
 const busy = ref(false)
@@ -128,6 +145,17 @@ const journals = computed(() =>
 		onClick: () => window.open(`/desk/journal-entry/${encodeURIComponent(je.name)}`, "_blank"),
 	}))
 )
+// Employees of the run lost their slip, after a partial failure or a deleted draft
+const canCreateMissing = computed(
+	() =>
+		props.run.docstatus === 1 &&
+		props.run.status !== "Queued" &&
+		!!props.run.salary_slips_created &&
+		!props.run.salary_slips_submitted &&
+		props.run.missing_slips > 0 &&
+		props.run.next_step !== "create_slips"
+)
+const stepBlocked = computed(() => props.run.next_step === "submit_slips" && props.canSubmitSlips === false)
 const moreOptions = computed(() => [{ label: STEPS.cancel.label, icon: STEPS.cancel.icon, onClick: () => start("cancel") }])
 
 function start(step: StepKey) {

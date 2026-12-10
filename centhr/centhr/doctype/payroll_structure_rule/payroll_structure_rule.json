@@ -11,9 +11,10 @@
   "disabled",
   "column_break_rules",
   "confidential",
-  "allowed_role",
+  "allowed_roles",
   "batch_name",
-  "auto_attendance"
+  "auto_attendance",
+  "override_absent"
  ],
  "fields": [
   {
@@ -45,7 +46,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Only users with the role below see the employees on this structure, their salary slips and their amounts.",
+   "description": "Only users with one of the roles below see the employees on this structure, their salary slips and their amounts.",
    "fieldname": "confidential",
    "fieldtype": "Check",
    "in_list_view": 1,
@@ -53,11 +54,12 @@
   },
   {
    "depends_on": "confidential",
-   "fieldname": "allowed_role",
-   "fieldtype": "Link",
-   "label": "Allowed Role",
+   "description": "Users with any of these roles see the employees on this structure. A System Manager always does.",
+   "fieldname": "allowed_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Allowed Roles",
    "mandatory_depends_on": "confidential",
-   "options": "Role"
+   "options": "Has Role"
   },
   {
    "depends_on": "confidential",
@@ -73,10 +75,18 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Mark Attendance Automatically"
+  },
+  {
+   "default": "0",
+   "depends_on": "auto_attendance",
+   "description": "Absent and Half Day attendance of these employees is amended to Present too. Leave is never changed.",
+   "fieldname": "override_absent",
+   "fieldtype": "Check",
+   "label": "Also Mark Absent and Half Day as Present"
   }
  ],
  "links": [],
- "modified": "2026-11-21 10:00:00.000000",
+ "modified": "2026-12-10 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "Payroll Structure Rule",

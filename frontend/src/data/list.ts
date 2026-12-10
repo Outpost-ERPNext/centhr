@@ -7,7 +7,8 @@ export type Filter = [string, string, any]
 /** Runs a permission-checked list query through `frappe.client.get_list`. */
 export function getList<T = Record<string, any>>(args: {
 	doctype: string
-	fields: (string | Record<string, string>)[]
+	/** `{ table_field: [child fields] }` returns each row's child rows too. */
+	fields: (string | Record<string, string | string[]>)[]
 	filters?: Filter[]
 	or_filters?: Filter[]
 	order_by?: string

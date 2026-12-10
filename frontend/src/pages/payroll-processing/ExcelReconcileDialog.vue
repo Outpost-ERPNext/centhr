@@ -41,7 +41,7 @@
 					<p v-if="result.ignored" class="rounded-4 bg-ch-subtle px-3 py-2 text-ch-ink-2">
 						{{ result.ignored }} rows of the sheet have no net pay and were not compared.
 					</p>
-					<ReconcileResultTable :scope="scope" :rows="result.rows || []" :summary="result.summary!" />
+					<ReconcileResultTable :scope="scope" :rows="result.rows || []" :summary="result.summary!" :focus="focus" @map-columns="scope.company && (mappingOpen = true)" />
 				</template>
 			</template>
 			<div v-else-if="loading" class="flex justify-center py-10"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
@@ -51,6 +51,10 @@
 				<p class="max-w-md text-ch-ink-3">
 					Upload an .xlsx or .csv file. Its first row names the columns; Employee ID and Net Pay are needed. If its headers differ, map
 					them after the upload.
+				</p>
+				<p class="max-w-md text-[12.5px] text-ch-ink-3">
+					The template lists the employees with empty amounts for Finance to fill in. For a copy with the ERP amounts filled in, use
+					Export (Excel) on the salary slips.
 				</p>
 			</div>
 
@@ -71,11 +75,16 @@ import type { Scope } from "@/data/payrollDashboard"
 import { formatDateTime, formatNumber } from "@/utils/format"
 import type { Tone } from "@/utils/status"
 import MasterSheetColumnsDialog from "./MasterSheetColumnsDialog.vue"
-import ReconcileResultTable from "./ReconcileResultTable.vue"
+import ReconcileResultTable, { type ReconcileFocus } from "./ReconcileResultTable.vue"
 
 /** Finance's master payroll sheet of the cycle against its salary slips. The Processing tab loads the
  * result, so it also marks the slips in its grid. */
-const props = defineProps<{ scope: Scope; loading?: boolean }>()
+const props = defineProps<{
+	scope: Scope
+	loading?: boolean
+	/** The status and employee to show first, such as the slip the dialog was opened from. */
+	focus?: ReconcileFocus | null
+}>()
 const open = defineModel<boolean>("open", { default: false })
 const result = defineModel<Reconciliation | null>("result", { default: null })
 

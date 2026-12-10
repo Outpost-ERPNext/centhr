@@ -1,5 +1,5 @@
 import { api } from "@/data/api"
-import { parseDate, toISODate } from "@/utils/format"
+import { addDays, parseDate, toISODate } from "@/utils/format"
 
 export interface PayrollCycle {
 	from_date: string
@@ -45,6 +45,31 @@ export function cycleLabel(from: string, to: string): string {
 	}
 	const start = `${a.getDate()} ${MONTHS[a.getMonth()]}${a.getFullYear() !== b.getFullYear() ? ` ${a.getFullYear()}` : ""}`
 	return `${start} – ${b.getDate()} ${MONTHS[b.getMonth()]} ${b.getFullYear()}`
+}
+
+/** The month a cycle is named after: the one it ends in. */
+export function cycleMonth(to: string): string {
+	const date = parseDate(to)
+	return date ? new Intl.DateTimeFormat("en", { month: "long" }).format(date) : ""
+}
+
+/** "December" for a calendar month, else "December · 20 Nov – 19 Dec": a cycle is named after the month it ends in. */
+export function cycleMonthLabel(from: string, to: string): string {
+	const a = parseDate(from)
+	const b = parseDate(to)
+	if (!a || !b) return ""
+	const monthEnd = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate()
+	if (a.getDate() === 1 && b.getDate() === monthEnd && a.getMonth() === b.getMonth()) return cycleMonth(to)
+	return `${cycleMonth(to)} · ${a.getDate()} ${MONTHS[a.getMonth()]} – ${b.getDate()} ${MONTHS[b.getMonth()]}`
+}
+
+/** The cycle that contains `date` for a cycle start day, as the server works it out (settings.get_cycle):
+ * from `startDay` of one month to the day before it in the next. Start day 1 gives calendar months. */
+export function cycleFor(startDay: number, date: string): { from: string; to: string } {
+	const d = parseDate(date)!
+	const start = new Date(d.getFullYear(), d.getMonth() - (d.getDate() < startDay ? 1 : 0), startDay)
+	const next = new Date(start.getFullYear(), start.getMonth() + 1, startDay)
+	return { from: toISODate(start), to: addDays(toISODate(next), -1) }
 }
 
 export interface PayrollYear {

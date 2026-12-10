@@ -9,14 +9,52 @@ import frappe
 RULE = "Payroll Structure Rule"
 STANDARD_BATCHES = ("Regular", "Exited")
 SEE_ALL_ROLE = "System Manager"
+CACHE_KEY = "centhr_confidential_structure_rules"
+# A change that no hook sees, such as one made in the database, shows within the hour
+CACHE_EXPIRY = 3600
 
 
 def get_rules(company: str | None = None) -> list:
-	return frappe.get_all(
+	"""The enabled confidential rules, each with its `allowed_roles`. The permission hooks ask on every
+	list query, so they are cached until a rule or a salary structure changes, for an hour at most."""
+	rules = frappe.cache.get_value(CACHE_KEY, expires=True)
+	if rules is None:
+		rules = load_rules()
+		frappe.cache.set_value(CACHE_KEY, rules, expires_in_sec=CACHE_EXPIRY)
+	return [rule for rule in rules if not company or rule.company == company]
+
+
+def load_rules() -> list:
+	rules = frappe.get_all(
 		RULE,
-		filters={"confidential": 1, "disabled": 0, **({"company": company} if company else {})},
-		fields=["salary_structure", "allowed_role", "batch_name", "company"],
+		filters={"confidential": 1, "disabled": 0},
+		fields=["name", "salary_structure", "batch_name", "company"],
 	)
+	roles: dict[str, list[str]] = {}
+	for row in frappe.get_all(
+		"Has Role",
+		filters={"parenttype": RULE, "parentfield": "allowed_roles"},
+		fields=["parent", "role"],
+		order_by="idx asc",
+	):
+		roles.setdefault(row.parent, []).append(row.role)
+	for rule in rules:
+		rule.allowed_roles = roles.get(rule.name, [])
+	return rules
+
+
+def clear_rules_cache() -> None:
+	"""After a rule changes. Cleared again once the change is committed or rolled back, so a request
+	that read the rules in between cannot leave them stale."""
+	frappe.cache.delete_value(CACHE_KEY)
+	frappe.db.after_commit.add(lambda: frappe.cache.delete_value(CACHE_KEY))
+	frappe.db.after_rollback.add(lambda: frappe.cache.delete_value(CACHE_KEY))
+
+
+def on_structure_change(doc, method=None, *args, **kwargs) -> None:
+	"""Salary Structure `after_rename` and `on_trash`: a rule names its structure, and renaming one
+	changes the rule in the database without its hooks."""
+	clear_rules_cache()
 
 
 def get_batch_of(company: str | None = None) -> dict[str, str]:
@@ -25,7 +63,8 @@ def get_batch_of(company: str | None = None) -> dict[str, str]:
 
 
 def may_see(rule, user: str | None = None) -> bool:
-	return bool({rule.allowed_role, SEE_ALL_ROLE}.intersection(frappe.get_roles(user)))
+	"""Any of the rule's roles lets the user see its structure."""
+	return bool({*rule.allowed_roles, SEE_ALL_ROLE}.intersection(frappe.get_roles(user)))
 
 
 def get_hidden_structures(user: str | None = None) -> list[str]:

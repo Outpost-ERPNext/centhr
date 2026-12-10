@@ -6,6 +6,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, cint, getdate, today
 
+from centhr.payroll_dashboard import permissions
+
 MAX_START_DAY = 28
 YEARS_SHOWN = 6
 MANAGER_ROLES = {"HR Manager", "System Manager"}
@@ -28,11 +30,30 @@ def get_settings(company: str) -> dict:
 		"start_day": cint(start_day) or 1,
 		"auto_recover_advances": cint(auto_recover),
 		"recovery_component": frappe.db.get_single_value("CentHr Settings", "iou_salary_component"),
-		"can_edit": bool(MANAGER_ROLES.intersection(frappe.get_roles())),
+		"can_edit": can_edit(),
 		# CentHR runs monthly pay cycles only
 		"frequency": "Monthly",
 		"site": get_site_settings(),
+		# Roles that may submit salary slips; none means the standard Salary Slip permissions decide
+		"submitter_roles": permissions.get_submitter_roles(),
+		"can_edit_submitter_roles": bool(frappe.has_permission(permissions.SETTINGS, "write")),
 	}
+
+
+def can_edit() -> bool:
+	"""HR and System Managers, and any role given write access to HRMS's Payroll Settings."""
+	return bool(MANAGER_ROLES.intersection(frappe.get_roles())) or bool(
+		frappe.has_permission("Payroll Settings", "write")
+	)
+
+
+def get_defaults() -> dict:
+	"""What the dashboard opens on: the user's default company, or the only one they may read."""
+	company = frappe.defaults.get_user_default("Company")
+	if not (company and frappe.has_permission("Company", "read", doc=company)):
+		companies = frappe.get_list("Company", pluck="name", limit_page_length=2)
+		company = companies[0] if len(companies) == 1 else None
+	return {"company": company, "can_submit_slips": permissions.can_submit_slips()}
 
 
 def get_site_settings() -> dict:
@@ -48,8 +69,15 @@ def save_site_settings(values: dict) -> None:
 	settings.save()
 
 
-def save_settings(company: str, start_day: int, auto_recover_advances: bool, site: dict | None = None) -> dict:
-	frappe.only_for(list(MANAGER_ROLES))
+def save_settings(
+	company: str,
+	start_day: int,
+	auto_recover_advances: bool,
+	site: dict | None = None,
+	submitter_roles: list[str] | None = None,
+) -> dict:
+	if not can_edit():
+		frappe.throw(_("You do not have permission to change the payroll settings."), frappe.PermissionError)
 	frappe.has_permission("Company", "read", doc=company, throw=True)
 	start_day = cint(start_day) or 1
 	if not 1 <= start_day <= MAX_START_DAY:
@@ -67,6 +95,8 @@ def save_settings(company: str, start_day: int, auto_recover_advances: bool, sit
 	)
 	if site:
 		save_site_settings(site)
+	if submitter_roles is not None and set(submitter_roles) != set(permissions.get_submitter_roles()):
+		permissions.save_submitter_roles(submitter_roles)
 	return get_settings(company)
 
 

@@ -32,6 +32,9 @@
 						</div>
 					</dl>
 					<p v-if="comparison.remarks.length" class="mt-2 text-[12.5px] text-ch-ink-3">{{ comparison.remarks.join("; ") }}</p>
+					<p v-if="comparison.sheet_remarks" class="mt-1 text-[12.5px] text-ch-ink-2">
+						<span class="font-medium">Master sheet note:</span> <span class="italic">{{ comparison.sheet_remarks }}</span>
+					</p>
 				</section>
 			</SalarySlipBreakdown>
 
@@ -43,7 +46,7 @@
 		<template v-if="slip" #footer>
 			<NetPayEquation :gross-pay="slip.gross_pay" :total-deduction="slip.total_deduction" :net-pay="slip.net_pay" :currency="slip.currency" />
 			<div class="ml-auto flex flex-wrap gap-2">
-				<Button v-if="editable" icon-left="lucide-refresh-cw" label="Recalculate" @click="$emit('action', 'recalculate', slip.name)" />
+				<Button v-if="editable" icon-left="lucide-refresh-cw" label="Recalculate" :loading="busy" @click="$emit('action', 'recalculate', slip.name)" />
 				<Button icon-left="lucide-file-text" label="View salary slip" :route="routeFor('Salary Slip', slip.name)!" />
 				<Button v-if="editable" variant="solid" theme="red" icon-left="lucide-trash-2" label="Delete slip" @click="$emit('action', 'delete', slip.name)" />
 			</div>
@@ -73,6 +76,8 @@ const props = defineProps<{
 	readonly?: boolean
 	/** The slip's row in the Excel reconciliation, when the cycle has a master sheet. */
 	comparison?: ReconcileRow | null
+	/** An action on the slip is running, such as a recalculation. */
+	busy?: boolean
 }>()
 defineEmits<{ close: []; action: [action: "recalculate" | "delete", name: string]; reconcile: [] }>()
 
@@ -85,6 +90,15 @@ watch(
 	},
 	{ immediate: true }
 )
+
+/** Loads the slip again in place, such as after it was recalculated; the old figures stay until then. */
+async function reload() {
+	const name = props.name
+	if (!name) return
+	const fresh = await getSlipDetails(name)
+	if (props.name === name) slip.value = fresh
+}
+defineExpose({ reload })
 
 const money = (value: number | null) => (value === null ? "—" : formatCurrency(value, slip.value?.currency))
 const editable = computed(() => slip.value?.docstatus === 0 && !props.readonly)

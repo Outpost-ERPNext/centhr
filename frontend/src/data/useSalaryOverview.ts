@@ -13,24 +13,29 @@ const DEFAULTS = {
 	department: "",
 	structure: "",
 	employee: "",
+	account: "",
+	/** "table", or "departments" for the rows grouped by department */
+	layout: "table",
 	sort: "name",
 	order: "asc" as "asc" | "desc",
 	page: 1,
 	pageSize: 50,
 }
 type State = typeof DEFAULTS
-const FILTER_KEYS = ["company", "tile", "view", "search", "department", "structure", "employee", "pageSize"] as const
+const FILTER_KEYS = ["company", "tile", "view", "search", "department", "structure", "employee", "account", "pageSize"] as const
+// What the search box looks in
+const SEARCHED: (keyof SalaryRow)[] = ["name", "employee_name", "department", "designation", "salary_structure", "payable_account"]
 
 /**
  * Employees in one payroll period, with the tiles, chips, filters, sort and paging of the salary overview pages.
  * The whole view lives in the URL, so Back restores it; the last view of each page is also kept for the next visit.
  */
-export function useSalaryOverview(page: string) {
+export function useSalaryOverview(page: string, { rememberCycle = true }: { rememberCycle?: boolean } = {}) {
 	const route = useRoute()
 	const router = useRouter()
 	const storageKey = `centhr-salary-overview-${page}`
 
-	const state = reactive<State>(readState(Object.keys(route.query).length ? route.query : storedQuery(storageKey)))
+	const state = reactive<State>(readState(Object.keys(route.query).length ? route.query : storedQuery(storageKey, rememberCycle)))
 	const rows = ref<SalaryRow[]>([])
 	const loading = ref(false)
 	const error = ref<string | null>(null)
@@ -45,14 +50,15 @@ export function useSalaryOverview(page: string) {
 		const term = state.search.trim().toLowerCase()
 		return tileRows.value
 			.filter((r) => viewTest(r, state))
-			.filter((r) => !term || r.name.toLowerCase().includes(term) || r.employee_name.toLowerCase().includes(term))
+			.filter((r) => !term || SEARCHED.some((key) => String(r[key] ?? "").toLowerCase().includes(term)))
 			.filter((r) => !state.department || r.department === state.department)
+			.filter((r) => !state.account || r.payable_account === state.account)
 			.filter((r) => !state.structure || r.salary_structure === state.structure)
 			.filter((r) => !state.employee || r.name === state.employee)
 			.sort((a, b) => compareRows(a, b, state.sort) * (state.order === "asc" ? 1 : -1))
 	})
 	const pageRows = computed(() => filtered.value.slice(0, state.page * state.pageSize))
-	const hasFilters = computed(() => !!(state.search || state.department || state.structure || state.employee || state.view !== "all"))
+	const hasFilters = computed(() => !!(state.search || state.department || state.structure || state.employee || state.account || state.view !== "all"))
 
 	watch(
 		() => FILTER_KEYS.map((key) => state[key]).join("|"),
@@ -94,7 +100,7 @@ export function useSalaryOverview(page: string) {
 	}
 
 	function clearFilters() {
-		Object.assign(state, { search: "", department: "", structure: "", employee: "", view: "all" })
+		Object.assign(state, { search: "", department: "", structure: "", employee: "", account: "", view: "all" })
 	}
 
 	function toggleSort(field: string) {
@@ -118,9 +124,12 @@ function readState(query: LocationQuery | Record<string, string>): State {
 	}
 }
 
-function storedQuery(key: string): Record<string, string> {
+/** The last view of the page. Without `withCycle` its dates are left out, so the page opens on the
+ * current cycle rather than one from weeks ago; a link or Back still brings the dates in the URL. */
+function storedQuery(key: string, withCycle = true): Record<string, string> {
 	try {
-		return JSON.parse(readStorage(key, "{}"))
+		const { from, to, ...rest } = JSON.parse(readStorage(key, "{}"))
+		return withCycle ? { ...rest, ...(from ? { from } : {}), ...(to ? { to } : {}) } : rest
 	} catch {
 		return {}
 	}

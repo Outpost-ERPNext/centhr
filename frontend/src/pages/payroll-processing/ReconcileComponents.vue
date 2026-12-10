@@ -1,4 +1,20 @@
 <template>
+	<div class="mb-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+		<span class="text-ch-ink-3">
+			Paid days: ERP <b class="tabular-nums text-ch-ink">{{ days(row.erp_payment_days) }}</b> vs Excel
+			<b class="tabular-nums" :class="row.differences.includes('payment_days') ? 'text-ch-red-ink' : 'text-ch-ink'">{{ days(row.excel_payment_days) }}</b>
+		</span>
+		<Button
+			class="ml-auto"
+			size="sm"
+			variant="ghost"
+			icon-left="lucide-columns-3"
+			label="Map columns"
+			:tooltip="canMap ? undefined : 'Choose a company to map the columns of its sheet'"
+			:disabled="!canMap"
+			@click="emit('map-columns')"
+		/>
+	</div>
 	<div class="overflow-x-auto rounded-4 border border-ch-line bg-ch-surface">
 		<table class="w-full min-w-[640px] text-left">
 			<thead class="text-ch-ink-3">
@@ -38,15 +54,18 @@
 </template>
 
 <script setup lang="ts">
+import { Button } from "frappe-ui"
 import StatusBadge from "@/components/StatusBadge.vue"
 import type { ComponentLine, ReconcileRow } from "@/data/masterSheet"
-import { formatCurrency } from "@/utils/format"
+import { formatCurrency, formatNumber } from "@/utils/format"
 import type { Tone } from "@/utils/status"
 
 /** An employee's salary components beside their columns of the master sheet. A component without a
- * column is unmapped: Map columns says which column it is. */
-const props = defineProps<{ row: ReconcileRow }>()
+ * column is unmapped: Map columns says which column it is, once a company is chosen (`canMap`). */
+const props = defineProps<{ row: ReconcileRow; canMap?: boolean }>()
+const emit = defineEmits<{ "map-columns": [] }>()
 
+const days = (value: number | null) => (value === null || value === undefined ? "—" : `${formatNumber(value)}d`)
 const money = (value: number | null) => (value === null || value === undefined ? "—" : formatCurrency(value, props.row.currency))
 
 function result(line: ComponentLine): { label: string; tone: Tone } {

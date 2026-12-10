@@ -66,16 +66,12 @@
 			<div class="ml-auto flex flex-wrap justify-end gap-2">
 				<Button v-if="data.salary_slip" icon-left="lucide-receipt" label="Salary slip" :route="routeFor('Salary Slip', data.salary_slip.name)!" />
 				<Button :variant="canAssign ? 'subtle' : 'solid'" icon-left="lucide-user" label="Employee master" :route="routeFor('Employee', data.name)!" />
-				<Button
-					v-if="canAssign"
-					variant="solid"
-					icon-left="lucide-plus"
-					label="Assign structure"
-					:route="{ name: 'SalaryStructureAssignmentNew', query: { company: data.company, employee: data.name } }"
-				/>
+				<Button v-if="canAssign" variant="solid" icon-left="lucide-plus" label="Assign structure" @click="structureOpen = true" />
+				<Button v-else-if="canChange" icon-left="lucide-pencil" label="Change structure" @click="structureOpen = true" />
 			</div>
 		</template>
 	</QuickViewShell>
+	<SalaryStructureDialog v-model:open="structureOpen" :employee="structureEmployee" :default-date="from" @saved="onStructureSaved" />
 </template>
 
 <script setup lang="ts">
@@ -84,6 +80,7 @@ import { Avatar, Button } from "frappe-ui"
 import NetPayEquation from "@/components/NetPayEquation.vue"
 import QuickViewFigures from "@/components/QuickViewFigures.vue"
 import QuickViewShell from "@/components/QuickViewShell.vue"
+import SalaryStructureDialog from "@/components/SalaryStructureDialog.vue"
 import SalarySlipBreakdown from "@/components/SalarySlipBreakdown.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { api } from "@/data/api"
@@ -96,29 +93,27 @@ import type { Tone } from "@/utils/status"
 /** An employee at a glance, without leaving the list: base salary, payroll status, salary structure,
  * bank details, employment and the salary slip of the pay cycle (the latest slip when no cycle is given). */
 const props = defineProps<{ employee: string | null; from?: string; to?: string }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
 
 const data = ref<Record<string, any> | null>(null)
 // The slip's days, earnings and deductions; they stay out when the user may not read the slip itself
 const slip = ref<SlipDetails | null>(null)
-watch(
-	() => props.employee,
-	async (employee) => {
-		data.value = slip.value = null
-		if (!employee) return
-		const result = await api("centhr.api.employee.get_quick_view", {
-			employee,
-			from_date: props.from || undefined,
-			to_date: props.to || undefined,
-		})
-		if (props.employee !== employee) return
-		data.value = result
-		if (!result.salary_slip) return
-		const details = await api<SlipDetails>(`${METHOD}.get_salary_slip_details`, { name: result.salary_slip.name }, { silent: true }).catch(() => null)
-		if (props.employee === employee) slip.value = details
-	},
-	{ immediate: true }
-)
+watch(() => props.employee, load, { immediate: true })
+
+async function load(employee: string | null) {
+	data.value = slip.value = null
+	if (!employee) return
+	const result = await api("centhr.api.employee.get_quick_view", {
+		employee,
+		from_date: props.from || undefined,
+		to_date: props.to || undefined,
+	})
+	if (props.employee !== employee) return
+	data.value = result
+	if (!result.salary_slip) return
+	const details = await api<SlipDetails>(`${METHOD}.get_salary_slip_details`, { name: result.salary_slip.name }, { silent: true }).catch(() => null)
+	if (props.employee === employee) slip.value = details
+}
 
 const money = (value: number, currency?: string) => formatCurrency(value, currency)
 
@@ -145,9 +140,33 @@ const slipSummary = computed(() => {
 		{ label: "Net pay", value: money(summary.net_pay, summary.currency) },
 	]
 })
-const canAssign = computed(
-	() => !data.value!.assignment && data.value!.status === "Active" && can("Salary Structure Assignment").create
-)
+// The assignment is submitted as it is made
+const canSubmitStructure = () => !!(can("Salary Structure Assignment").create && can("Salary Structure Assignment").submit)
+const canAssign = computed(() => !data.value!.assignment && data.value!.status === "Active" && canSubmitStructure())
+const canChange = computed(() => !!data.value!.assignment && canSubmitStructure())
+
+// Assign or change the structure here; the view then shows the new one
+const structureOpen = ref(false)
+const structureEmployee = computed(() => {
+	const d = data.value
+	if (!d) return null
+	const assignment = d.assignment
+	return {
+		name: d.name,
+		employee_name: d.employee_name,
+		company: d.company,
+		assignment: assignment?.name || null,
+		salary_structure: assignment?.salary_structure || null,
+		base: assignment?.base ?? null,
+		currency: assignment?.currency || null,
+		effective_from: assignment?.from_date || null,
+	}
+})
+
+function onStructureSaved() {
+	load(props.employee)
+	emit("changed")
+}
 
 interface Group {
 	title: string

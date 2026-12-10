@@ -68,7 +68,7 @@
 					:key="row[rowKey] ?? index"
 					role="row"
 					class="grid min-h-12 items-center gap-3 border-b border-ch-line px-3 py-1.5 text-[13.5px] text-ch-ink transition-colors"
-					:class="[clickable ? 'cursor-pointer hover:bg-ch-hover' : '', loading ? 'opacity-60' : '']"
+					:class="[clickable ? 'cursor-pointer hover:bg-ch-hover' : '', loading ? 'opacity-60' : '', rowClass?.(row) || '']"
 					:style="gridStyle"
 					:tabindex="clickable ? 0 : undefined"
 					@click="clickable && $emit('row-click', row)"
@@ -174,6 +174,8 @@ const props = withDefaults(
 		mobileAside?: string
 		/** A search box under each column header; the page filters the rows by `columnFilters`. */
 		inlineFilters?: boolean
+		/** Extra classes for a row, such as a tint for one that needs a look. */
+		rowClass?: (row: Record<string, any>) => string | undefined
 	}>(),
 	{
 		rowKey: "name",

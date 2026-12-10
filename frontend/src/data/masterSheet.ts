@@ -39,6 +39,8 @@ export interface ReconcileRow {
 	excel_net_pay: number | null
 	erp_payment_days: number | null
 	excel_payment_days: number | null
+	/** What Finance wrote in the sheet's Remarks column for the row. */
+	sheet_remarks: string | null
 }
 export interface StoredSheet {
 	file_name: string

@@ -4,7 +4,7 @@
 		<div class="w-[5.5rem]" :title="yearHint">
 			<Select :model-value="yearValue" :options="yearOptions" size="sm" aria-label="Payroll year" placeholder="Year" @update:model-value="pickYear(String($event))" />
 		</div>
-		<div class="w-[11.5rem] max-w-[46vw]" :title="hint">
+		<div class="w-[14rem] max-w-[46vw]" :title="hint">
 			<Select :model-value="periodValue" :options="periodOptions" size="sm" aria-label="Payroll month" placeholder="Custom range" @update:model-value="pickPeriod(String($event))" />
 		</div>
 		<Button icon="lucide-chevron-right" variant="ghost" aria-label="Next payroll period" :disabled="busy || !to || !canStep(1)" @click="step(1)" />
@@ -20,7 +20,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
 import { Button, LoadingIndicator, Select } from "frappe-ui"
-import { clearPayrollCycles, cycleLabel, getPayrollCycle, getPayrollYears, type PayrollYear } from "@/data/payroll"
+import { clearPayrollCycles, cycleLabel, cycleMonthLabel, getPayrollCycle, getPayrollYears, type PayrollYear } from "@/data/payroll"
 import { addDays, today } from "@/utils/format"
 
 const props = defineProps<{
@@ -30,6 +30,9 @@ const props = defineProps<{
 	allowWholeYear?: boolean
 	/** Say next to the pickers which pay cycle the company follows and where it is set. */
 	showRule?: boolean
+	/** The cycle to open on: the one today falls in (default), or the one that ends this calendar month,
+	 * which is the one to pay just after its cut-off. */
+	anchor?: "today" | "month"
 }>()
 const emit = defineEmits<{ "update:from": [v: string]; "update:to": [v: string] }>()
 
@@ -50,7 +53,8 @@ const periodValue = computed(() => {
 	return match ? `${match.from_date}|${match.to_date}` : ""
 })
 const periodOptions = computed(() => {
-	const months = (year.value?.periods || []).map((p) => ({ label: cycleLabel(p.from_date, p.to_date), value: `${p.from_date}|${p.to_date}` }))
+	// Named after the month each cycle ends in, with its dates
+	const months = (year.value?.periods || []).map((p) => ({ label: cycleMonthLabel(p.from_date, p.to_date), value: `${p.from_date}|${p.to_date}` }))
 	return props.allowWholeYear && year.value ? [{ label: "Whole year", value: WHOLE_YEAR }, ...months] : months
 })
 
@@ -99,9 +103,17 @@ function pickYear(value: string) {
 	requestId++
 	// The current month when it falls in the picked year, else the year's first month
 	const now = today()
-	const month = picked.periods.find((p) => p.from_date <= now && now <= p.to_date) || picked.periods[0]
+	const month =
+		(props.anchor === "month"
+			? picked.periods.find((p) => p.to_date.slice(0, 7) === now.slice(0, 7))
+			: picked.periods.find((p) => p.from_date <= now && now <= p.to_date)) || picked.periods[0]
 	if (month) setRange(month.from_date, month.to_date)
 	else setRange(picked.from_date, picked.to_date)
+}
+
+/** The 1st of this month falls in the cycle that ends this month (or in the calendar month itself). */
+function anchorDate() {
+	return props.anchor === "month" ? `${today().slice(0, 8)}01` : today()
 }
 
 function pickPeriod(value: string) {
@@ -142,7 +154,7 @@ watch(
 		if (company !== props.company) return
 		years.value = list
 		loadingYears.value = false
-		if (!keep) goTo(today())
+		if (!keep) goTo(anchorDate())
 	},
 	{ immediate: true }
 )

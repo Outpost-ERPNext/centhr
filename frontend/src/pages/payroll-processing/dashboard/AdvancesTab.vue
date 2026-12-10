@@ -51,11 +51,14 @@
 			<DataTable
 				:columns="advanceColumns"
 				:rows="shownAdvances"
+				:sort-field="advanceSort.field.value"
+				:sort-order="advanceSort.order.value"
 				:loading="loading"
 				:error="error"
 				empty-icon="lucide-hand-coins"
 				:empty-message="advanceSearch ? 'No advance matches the search' : 'No unrecovered advances'"
 				min-width="1040px"
+				@sort="advanceSort.toggle"
 				@row-click="(row) => (quickView = row.name)"
 			>
 				<template #cell-employee_name="{ row }">
@@ -91,10 +94,13 @@
 			<DataTable
 				:columns="deductionColumns"
 				:rows="shownDeductions"
+				:sort-field="deductionSort.field.value"
+				:sort-order="deductionSort.order.value"
 				:loading="loading"
 				empty-icon="lucide-circle-minus"
 				:empty-message="deductionSearch ? 'No deduction matches the search' : 'No deductions in this cycle'"
 				min-width="1040px"
+				@sort="deductionSort.toggle"
 				@row-click="openDeduction"
 			>
 				<template #cell-employee_name="{ row }">
@@ -161,6 +167,7 @@ import {
 	type PendingAdvance,
 	type Scope,
 } from "@/data/payrollDashboard"
+import { sortRows, useSort } from "@/data/clientTable"
 import { can, loadPermissions } from "@/data/permissions"
 import { formatCurrency, formatDateShort } from "@/utils/format"
 import type { Tone } from "@/utils/status"
@@ -190,8 +197,20 @@ function search<T extends Record<string, any>>(rows: T[], text: string, keys: st
 	const term = text.trim().toLowerCase()
 	return term ? rows.filter((r) => ["employee", "employee_name", "name", ...keys].some((key) => String(r[key] || "").toLowerCase().includes(term))) : rows
 }
-const shownAdvances = computed(() => search(advances.value, advanceSearch.value, ["purpose"]))
-const shownDeductions = computed(() => search(deductions.value, deductionSearch.value, ["salary_component", "kind", "ref_docname"]))
+// Every column sorts; a column that shows a label sorts by the value behind it
+const advanceSort = useSort()
+const deductionSort = useSort()
+const SORT_BY: Record<string, string> = { state: "due_status", when: "sort_date" }
+const shownAdvances = computed(() =>
+	sortRows(search(advances.value, advanceSearch.value, ["purpose"]), SORT_BY[advanceSort.field.value] || advanceSort.field.value, advanceSort.order.value)
+)
+const shownDeductions = computed(() =>
+	sortRows(
+		search(deductions.value, deductionSearch.value, ["salary_component", "kind", "ref_docname"]).map((d) => ({ ...d, sort_date: d.is_recurring ? d.from_date : d.payroll_date })),
+		SORT_BY[deductionSort.field.value] || deductionSort.field.value,
+		deductionSort.order.value
+	)
+)
 
 const recoveryNote = computed(() => {
 	if (!props.scope.company) return "Auto-recovery is set per company. Choose a company to see or change it."
@@ -268,22 +287,22 @@ async function recover() {
 	}
 }
 
-const moneyColumn = (label: string, key: string): Column => ({ key, label, width: "minmax(110px,1fr)", align: "right", format: (v, r) => formatCurrency(v, r.currency) })
+const moneyColumn = (label: string, key: string): Column => ({ key, label, width: "minmax(110px,1fr)", align: "right", format: (v, r) => formatCurrency(v, r.currency), sortable: true })
 const advanceColumns: Column[] = [
-	{ key: "employee_name", label: "Employee", width: "minmax(200px,1.8fr)" },
-	{ key: "due_date", label: "Due date", width: "100px", format: (v) => (v ? formatDateShort(v) : "—") },
-	{ key: "state", label: "Status", width: "160px" },
+	{ key: "employee_name", label: "Employee", width: "minmax(200px,1.8fr)", sortable: true },
+	{ key: "due_date", label: "Due date", width: "100px", format: (v) => (v ? formatDateShort(v) : "—"), sortable: true },
+	{ key: "state", label: "Status", width: "160px", sortable: true },
 	moneyColumn("Disbursed", "paid_amount"),
 	moneyColumn("Recovered", "recovered_amount"),
 	moneyColumn("Pending", "pending_amount"),
 	{ key: "actions", label: "", width: "170px", align: "right" },
 ]
 const deductionColumns: Column[] = [
-	{ key: "employee_name", label: "Employee", width: "minmax(200px,1.8fr)" },
-	{ key: "salary_component", label: "Component", width: "minmax(140px,1.2fr)" },
-	{ key: "kind", label: "Type", width: "150px" },
-	{ key: "when", label: "Payroll date", width: "minmax(110px,1fr)", format: (_, r) => deductionDates(r as CycleDeduction) },
-	{ key: "salary_slip", label: "Salary slip", width: "minmax(150px,1.2fr)" },
+	{ key: "employee_name", label: "Employee", width: "minmax(200px,1.8fr)", sortable: true },
+	{ key: "salary_component", label: "Component", width: "minmax(140px,1.2fr)", sortable: true },
+	{ key: "kind", label: "Type", width: "150px", sortable: true },
+	{ key: "when", label: "Payroll date", width: "minmax(110px,1fr)", format: (_, r) => deductionDates(r as CycleDeduction), sortable: true },
+	{ key: "salary_slip", label: "Salary slip", width: "minmax(150px,1.2fr)", sortable: true },
 	moneyColumn("Amount", "amount"),
 ]
 </script>

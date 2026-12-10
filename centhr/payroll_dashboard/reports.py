@@ -54,11 +54,14 @@ def get_reports() -> list[dict]:
 		order_by="name asc",
 	)
 	allowed = set(frappe.get_user().get_all_reports())
-	return [
-		{**r, "category": _(category_of.get(r.ref_doctype) or categorize(r.name)), "route": report_route(r)}
-		for r in reports
-		if r.name in allowed and frappe.has_permission(r.ref_doctype, "report")
-	]
+	rows = []
+	for r in reports:
+		if r.name not in allowed or not frappe.has_permission(r.ref_doctype, "report"):
+			continue
+		key = category_of.get(r.ref_doctype) or categorize(r.name)
+		# The key orders and colours the categories whatever the language; the category is shown
+		rows.append({**r, "category_key": key, "category": _(key), "route": report_route(r)})
+	return rows
 
 
 def categorize(report_name: str) -> str:

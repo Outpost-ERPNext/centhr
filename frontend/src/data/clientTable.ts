@@ -59,7 +59,26 @@ export function useClientTable<T extends Record<string, any>>(rows: Ref<T[]>, se
 
 const empty = (value: any) => value === null || value === undefined || value === ""
 
-function compare(a: any, b: any): number {
+/** Numbers by value, the rest as text; a missing value is the lowest. */
+export function compare(a: any, b: any): number {
 	if (empty(a) || empty(b)) return empty(a) === empty(b) ? 0 : empty(a) ? -1 : 1
 	return typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { sensitivity: "base" })
+}
+
+/** `rows` sorted by `key`, or as they are without one. */
+export function sortRows<T extends Record<string, any>>(rows: T[], key: string, order: "asc" | "desc"): T[] {
+	if (!key) return rows
+	const direction = order === "asc" ? 1 : -1
+	return [...rows].sort((a, b) => direction * compare(a[key], b[key]))
+}
+
+/** The column a table is sorted by; choosing the same column again turns the order around. */
+export function useSort(initial = "") {
+	const field = ref(initial)
+	const order = ref<"asc" | "desc">("asc")
+	function toggle(key: string) {
+		order.value = field.value === key && order.value === "asc" ? "desc" : "asc"
+		field.value = key
+	}
+	return { field, order, toggle }
 }

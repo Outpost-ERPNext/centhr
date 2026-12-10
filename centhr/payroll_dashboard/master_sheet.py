@@ -14,9 +14,20 @@ from centhr.payroll_dashboard.scope import Scope
 
 DOCTYPE = "Payroll Master Sheet"
 MAPPING_FIELD = "payroll_master_sheet_columns"
-TEMPLATE_HEADERS = ["Employee ID", "Employee Name", "Payment Days", "Gross Pay", "Total Deduction", "Net Pay"]
+TEMPLATE_HEADERS = [
+	"Employee ID",
+	"Employee Name",
+	"Department",
+	"Payment Days",
+	"Gross Pay",
+	"Total Deduction",
+	"Net Pay",
+	"Remarks",
+]
 # What a slip is compared on, besides its salary components
 COMPARED = ("net_pay", "gross_pay", "total_deduction", "payment_days")
+# Read as text and shown beside the comparison, never compared
+NOTES = ("sheet_remarks",)
 
 
 @dataclass(frozen=True)
@@ -55,6 +66,13 @@ FIELD_TARGETS = (
 	),
 	Target(
 		"payment_days", "Payment Days", "Field", ("paymentdays", "paydays", "paiddays", "daysworked", "days")
+	),
+	# Finance's own note on the row
+	Target(
+		"sheet_remarks",
+		"Remarks",
+		"Field",
+		("remarks", "remark", "notes", "note", "comments", "comment", "reason"),
 	),
 )
 
@@ -131,9 +149,13 @@ def describe(stored) -> dict:
 
 
 def download_template(scope: Scope) -> None:
-	"""The sheet Finance fills in: one row per employee who has a salary slip in the cycle."""
-	slips = scope.get_slips(["employee", "employee_name"])
-	rows = [[slip.employee, slip.employee_name, None, None, None, None] for slip in slips]
+	"""The sheet Finance fills in: one row per employee who has a salary slip in the cycle. The amounts stay
+	empty, as a row without a net pay is one Finance has not filled in; Export (Excel) on the slips gives
+	a copy with the amounts."""
+	slips = scope.get_slips(["employee", "employee_name", "department"])
+	rows = [
+		[slip.employee, slip.employee_name, slip.department, None, None, None, None, None] for slip in slips
+	]
 	build_xlsx_response(
 		[TEMPLATE_HEADERS, *rows], f"Payroll master sheet {scope.from_date} to {scope.to_date}"
 	)
@@ -173,6 +195,7 @@ class MasterSheet:
 				continue
 			parsed[employee] = {
 				**{key: as_number(cell(row, index[key])) for key in COMPARED if key in index},
+				**{key: as_text(cell(row, index[key])) for key in NOTES if key in index},
 				"components": {key: as_number(cell(row, index[key])) for key in components},
 			}
 		return parsed
@@ -269,6 +292,11 @@ def as_id(value) -> str:
 	if isinstance(value, float) and value.is_integer():
 		value = int(value)
 	return str(value or "").strip()
+
+
+def as_text(value) -> str | None:
+	text = str(value if value is not None else "").strip()
+	return text or None
 
 
 def as_number(value) -> float | None:

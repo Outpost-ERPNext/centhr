@@ -21,6 +21,8 @@
   "iou_escalation_hours",
   "iou_proxy_section",
   "iou_proxies",
+  "payroll_tab",
+  "salary_slip_submitter_roles",
   "migration_tab",
   "migration_doctypes"
  ],
@@ -130,6 +132,18 @@
    "description": "A proxy can approve, reject and modify in place of the approver, and is notified when the approver has not acted in time."
   },
   {
+   "fieldname": "payroll_tab",
+   "fieldtype": "Tab Break",
+   "label": "Payroll"
+  },
+  {
+   "description": "Only users with one of these roles can submit salary slips, from the Payroll Dashboard, a payroll run or Desk. A System Manager always can. Leave empty to let the standard Salary Slip permissions decide.",
+   "fieldname": "salary_slip_submitter_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles That Can Submit Salary Slips",
+   "options": "Has Role"
+  },
+  {
    "fieldname": "migration_tab",
    "fieldtype": "Tab Break",
    "label": "Migration"
@@ -146,7 +160,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-12-10 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "CentHr Settings",

@@ -475,7 +475,7 @@ class TestConfidentialPayroll(PayrollTestCase):
 				"doctype": "Payroll Structure Rule",
 				"salary_structure": cls.EXECUTIVE,
 				"confidential": 1,
-				"allowed_role": "Accounts Manager",
+				"allowed_roles": [{"role": "Accounts Manager"}],
 				"batch_name": "Executive",
 			}
 		).insert()
@@ -520,7 +520,7 @@ class TestConfidentialPayroll(PayrollTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			rule(confidential=1, batch_name="Executive").insert()
 		with self.assertRaises(frappe.ValidationError):
-			rule(confidential=1, allowed_role="HR Manager", batch_name="Regular").insert()
+			rule(confidential=1, allowed_roles=[{"role": "HR Manager"}], batch_name="Regular").insert()
 
 
 class TestPayrollHelpers(PayrollTestCase):

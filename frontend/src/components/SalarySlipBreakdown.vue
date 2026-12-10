@@ -7,7 +7,27 @@
 			<span class="text-[11.5px] font-medium uppercase tracking-wide text-ch-ink-3">{{ item.label }}</span>
 			<b class="tabular-nums" :class="item.tone ? `text-ch-${item.tone}-ink` : 'text-ch-ink'">{{ formatNumber(item.value) }}</b>
 		</span>
+		<button
+			v-if="irregular.length"
+			type="button"
+			class="flex items-center gap-1 rounded-full bg-ch-amber-bg px-2.5 py-0.5 text-[12px] font-medium text-ch-amber-ink hover:underline"
+			:aria-expanded="showDays"
+			@click="showDays = !showDays"
+		>
+			{{ irregular.length }} {{ irregular.length === 1 ? "day" : "days" }} not present · {{ showDays ? "Hide dates" : "View dates" }}
+		</button>
 		<span class="ml-auto text-[12.5px] tabular-nums text-ch-ink-3">{{ formatDateShort(slip.start_date) }} → {{ formatDateShort(slip.end_date) }}</span>
+	</div>
+	<div v-if="showDays && irregular.length" class="flex flex-col gap-2 rounded-5 border border-ch-line bg-ch-surface px-4 py-2.5">
+		<div v-for="group in dayGroups" :key="group.label" class="flex flex-wrap items-center gap-1.5">
+			<span class="mr-1 text-[11.5px] font-medium uppercase tracking-wide text-ch-ink-3">{{ group.label }}</span>
+			<span
+				v-for="day in group.days"
+				:key="day.name"
+				class="rounded-full px-2 py-0.5 text-[12px] tabular-nums"
+				:class="group.absent ? 'bg-ch-red-bg text-ch-red-ink' : 'bg-ch-amber-bg text-ch-amber-ink'"
+			>{{ formatDateShort(day.attendance_date) }}</span>
+		</div>
 	</div>
 
 	<slot />
@@ -39,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref } from "vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import type { SlipDetails } from "@/data/payrollDashboard"
 import { formatCurrency, formatDateShort, formatNumber } from "@/utils/format"
@@ -50,6 +70,19 @@ import type { Tone } from "@/utils/status"
 const props = defineProps<{ slip: SlipDetails }>()
 
 const money = (value: number) => formatCurrency(value, props.slip.currency)
+
+// Days of the slip with attendance other than Present, by status and leave type
+const showDays = ref(false)
+const irregular = computed(() => props.slip.irregular_days || [])
+const dayGroups = computed(() => {
+	const groups = new Map<string, { label: string; absent: boolean; days: typeof irregular.value }>()
+	for (const day of irregular.value) {
+		const label = day.leave_type ? `${day.status} (${day.leave_type})` : day.status
+		if (!groups.has(label)) groups.set(label, { label, absent: day.status === "Absent", days: [] })
+		groups.get(label)!.days.push(day)
+	}
+	return [...groups.values()]
+})
 
 // Absence and unpaid leave are coloured only when there is some
 const days = computed<{ label: string; value: number; icon: string; tone?: Tone }[]>(() => [

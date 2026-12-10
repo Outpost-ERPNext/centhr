@@ -35,6 +35,7 @@ EXPORT_HEADERS = [
 	"Excel Payment Days",
 	"Status",
 	"Differences & Remarks",
+	"Sheet Remarks",
 ]
 
 
@@ -66,6 +67,7 @@ def export(scope: Scope, status: str | None = None) -> None:
 			row["excel_payment_days"],
 			row["status"],
 			"; ".join(row["remarks"]),
+			row["sheet_remarks"],
 		]
 		for row in rows
 	]
@@ -135,6 +137,8 @@ class Reconciliation:
 		for key in COMPARED:
 			row[f"erp_{key}"] = flt(slip.get(key)) if slip else None
 			row[f"excel_{key}"] = excel.get(key) if excel else None
+		# What Finance wrote on the row of the sheet
+		row["sheet_remarks"] = excel.get("sheet_remarks") if excel else None
 
 		if slip and excel:
 			row["differences"] = [

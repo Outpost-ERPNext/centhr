@@ -2,7 +2,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import cint, fmt_money, getdate
+from frappe.utils import cint, fmt_money, formatdate, getdate
 
 from centhr.payroll_dashboard import processing, reminders
 from centhr.payroll_dashboard.attendance import AttendanceSummary
@@ -16,6 +16,7 @@ CHECKS = [
 	("joiners", _("New Joiners")),
 	("leave", _("Pending Leave Applications")),
 	("attendance", _("Attendance & Absences")),
+	("checkin", _("Check-in vs Attendance")),
 	("negative", _("Negative Salary Safeguard")),
 	("dimensions", _("Accounting Dimensions")),
 	("bank", _("Bank Details")),
@@ -23,6 +24,7 @@ CHECKS = [
 # HRMS has no open-ended withholding, so "until released" is this many monthly cycles
 UNTIL_RELEASED_CYCLES = 60
 SAVEPOINT = "payroll_hold"
+SLIP_SAVEPOINT = "payroll_hold_slip"
 
 
 class PayrollAudit:
@@ -43,6 +45,7 @@ class PayrollAudit:
 
 		for row in rows:
 			row.attendance = attendance[row.name]
+			row.pending_leaves = pending_leave.get(row.name, [])
 			row.issues = self.find_issues(row, pending_leave, no_dimensions)
 			row.update(describe_hold(holds.get(row.name)))
 			row.reminded_on = reminded.get(row.name)
@@ -55,8 +58,11 @@ class PayrollAudit:
 				"info": True,
 			}
 		]
+		# A held salary is not paid this cycle, so what its employee still lacks does not hold payroll up
 		for key, label in CHECKS:
-			cards.append({"key": key, "label": label, "count": sum(key in r.issues for r in rows)})
+			cards.append(
+				{"key": key, "label": label, "count": sum(key in r.issues and not r.hold for r in rows)}
+			)
 		cards.append({"key": "hold", "label": _("On Hold"), "count": sum(bool(r.hold) for r in rows)})
 		return {"cards": cards, "rows": rows, "auto_attendance": self.has_auto_attendance()}
 
@@ -82,17 +88,22 @@ class PayrollAudit:
 		joined = (
 			row.date_of_joining and self.scope.from_date <= getdate(row.date_of_joining) <= self.scope.to_date
 		)
-		if row.status == "Active" and not row.assignment:
+		# Everyone in the cycle is due a salary slip, also those who leave in it
+		if not row.assignment:
 			issues["structure_missing"] = _("No salary structure")
 		elif row.structure_inactive:
 			issues["structure_inactive"] = _("Salary structure {0} is inactive").format(row.salary_structure)
 		if joined and not row.assignment:
 			issues["joiners"] = _("Joined this cycle without a salary structure")
 		if row.name in pending_leave:
-			issues["leave"] = _("{0} leave application(s) awaiting approval").format(pending_leave[row.name])
+			issues["leave"] = describe_pending_leave(pending_leave[row.name])
 		attendance = describe_attendance(row.attendance)
 		if attendance:
 			issues["attendance"] = attendance
+		if row.attendance["checkin_mismatch"]:
+			issues["checkin"] = _("{0} day(s) checked in without attendance, or marked Absent").format(
+				int(row.attendance["checkin_mismatch"])
+			)
 		if row.salary_slip and (row.net_pay or 0) <= 0:
 			issues["negative"] = self.describe_negative(row)
 		if row.name in no_dimensions:
@@ -101,7 +112,8 @@ class PayrollAudit:
 			issues["bank"] = _("Paid by bank without an account number")
 		return issues
 
-	def get_pending_leave(self, employees: list[str]) -> dict[str, int]:
+	def get_pending_leave(self, employees: list[str]) -> dict[str, list]:
+		"""Each employee's open leave applications in the cycle, oldest first."""
 		if not employees:
 			return {}
 		rows = frappe.get_all(
@@ -113,10 +125,13 @@ class PayrollAudit:
 				"from_date": ["<=", self.scope.to_date],
 				"to_date": [">=", self.scope.from_date],
 			},
-			fields=["employee", {"COUNT": "*", "as": "count"}],
-			group_by="employee",
+			fields=["name", "employee", "leave_type", "from_date", "to_date", "total_leave_days", "half_day"],
+			order_by="from_date asc",
 		)
-		return {r.employee: r.count for r in rows}
+		pending: dict[str, list] = {}
+		for row in rows:
+			pending.setdefault(row.pop("employee"), []).append(row)
+		return pending
 
 	def get_missing_dimensions(self, employees: list[str]) -> dict[str, list[str]]:
 		"""What payroll books a salary by and the employee lacks: department, channel, and the payroll
@@ -175,6 +190,23 @@ class PayrollAudit:
 		return {r.employee: r for r in rows}
 
 
+def describe_pending_leave(applications: list) -> str:
+	"""One application in full; several by their leave types and days."""
+	if len(applications) == 1:
+		leave = applications[0]
+		return _("{0}, {1} to {2}, {3} day(s) awaiting approval").format(
+			_(leave.leave_type),
+			formatdate(leave.from_date),
+			formatdate(leave.to_date),
+			f"{frappe.utils.flt(leave.total_leave_days):g}",
+		)
+	types = ", ".join(dict.fromkeys(_(leave.leave_type) for leave in applications))
+	days = sum(frappe.utils.flt(leave.total_leave_days) for leave in applications)
+	return _("{0} leave applications ({1}), {2} day(s) awaiting approval").format(
+		len(applications), types, f"{days:g}"
+	)
+
+
 def describe_attendance(attendance: dict) -> str | None:
 	"""Days the cycle still waits for: not marked, absent, or in a request nobody approved yet."""
 	parts = [
@@ -215,7 +247,9 @@ def uses_channels() -> bool:
 
 def set_hold(employee: str, scope: Scope, reason: str | None = None, cycles: int | None = 1) -> str:
 	"""Withholds the employee's salary from this cycle on: for `cycles` pay cycles, or until it is
-	released when `cycles` is 0. The reason is kept on the Salary Withholding."""
+	released when `cycles` is 0. The reason is kept on the Salary Withholding. HRMS still makes the
+	salary slips of the hold, marked Withheld, and pays them when the hold is released; see
+	`update_draft_slips` for a slip made before the hold."""
 	reason = (reason or "").strip()
 	if not reason:
 		frappe.throw(_("Say why this salary is put on hold."), title=_("Reason Missing"))
@@ -236,8 +270,76 @@ def set_hold(employee: str, scope: Scope, reason: str | None = None, cycles: int
 	return doc.name
 
 
-def release_hold(withholding: str):
-	frappe.get_doc("Salary Withholding", withholding).cancel()
+def set_holds(employees: list[str], scope: Scope, reason: str | None = None, cycles: int | None = 1) -> dict:
+	"""Hold several salaries for the same reason; an employee already on hold in the cycle is skipped,
+	and one that cannot be held does not stop the others."""
+	already = PayrollAudit(scope).get_holds(employees)
+	done, failed = [], []
+	for employee in employees:
+		if employee in already:
+			failed.append({"name": employee, "error": _("Already on hold in this cycle")})
+			continue
+		frappe.db.savepoint(SAVEPOINT)
+		try:
+			set_hold(employee, scope, reason, cycles)
+			update_draft_slips(employee, scope.from_date, scope.to_date)
+			done.append(employee)
+		except Exception as e:
+			frappe.db.rollback(save_point=SAVEPOINT)
+			failed.append({"name": employee, "error": frappe.utils.strip_html(str(e))})
+	frappe.clear_messages()
+	return {"done": done, "failed": failed}
+
+
+def update_draft_slips(employee: str, from_date, to_date) -> dict:
+	"""HRMS decides whether a salary slip is withheld when the slip is saved, so a draft slip made
+	before a hold was set or released is saved again. Saving recalculates the slip; a slip that cannot
+	be saved is reported and left as it was. The slip's link to its hold is cleared first: links are
+	checked before HRMS looks the hold up again, and a released hold is cancelled. The slip's payroll
+	entry is told too, as HRMS does when it fills the entry: it offers to release withheld salaries by it."""
+	names = frappe.get_all(
+		"Salary Slip",
+		filters={
+			"employee": employee,
+			"docstatus": 0,
+			"start_date": ["<=", to_date],
+			"end_date": [">=", from_date],
+		},
+		pluck="name",
+	)
+	done, failed = [], []
+	for name in names:
+		frappe.db.savepoint(SLIP_SAVEPOINT)
+		try:
+			slip = frappe.get_doc("Salary Slip", name)
+			slip.update({"salary_withholding": None, "salary_withholding_cycle": None})
+			slip.save()
+			mark_withheld_on_entry(slip)
+			done.append(name)
+		except Exception as e:
+			frappe.db.rollback(save_point=SLIP_SAVEPOINT)
+			failed.append({"name": name, "error": frappe.utils.strip_html(str(e))})
+	return {"done": done, "failed": failed}
+
+
+def mark_withheld_on_entry(slip) -> None:
+	"""Sets the employee's row of the slip's payroll entry withheld while the slip is."""
+	if not slip.payroll_entry:
+		return
+	frappe.db.set_value(
+		"Payroll Employee Detail",
+		{"parenttype": "Payroll Entry", "parent": slip.payroll_entry, "employee": slip.employee},
+		"is_salary_withheld",
+		int(slip.status == "Withheld"),
+		update_modified=False,
+	)
+
+
+def release_hold(withholding: str) -> dict:
+	"""Cancels the hold; the employee's draft slips in its period are no longer withheld."""
+	doc = frappe.get_doc("Salary Withholding", withholding)
+	doc.cancel()
+	return update_draft_slips(doc.employee, doc.from_date, doc.to_date)
 
 
 def release_holds(withholdings: list[str]) -> dict:

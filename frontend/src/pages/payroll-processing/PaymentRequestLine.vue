@@ -5,6 +5,10 @@
 		</a>
 		<StatusBadge pill :tone="REQUEST_TONES[request.status]" :status="request.status" />
 		<span class="tabular-nums text-ch-ink">{{ formatCurrency(request.amount, request.currency) }}</span>
+		<span v-if="request.period_from && request.period_to" class="text-ch-ink-3">
+			{{ formatDateShort(request.period_from) }} – {{ formatDateShort(request.period_to) }}
+		</span>
+		<span v-if="request.employee_count" class="text-ch-ink-3">{{ request.employee_count }} {{ request.employee_count === 1 ? "employee" : "employees" }}</span>
 		<span class="text-ch-ink-3">Requested by {{ request.requested_by_name || "—" }} on {{ formatDateShort(request.creation) }}</span>
 		<span v-if="request.status === 'Rejected'" class="text-ch-red-ink">
 			Rejected by {{ request.approved_by_name }}: {{ request.rejection_reason }}

@@ -19,13 +19,13 @@
 					<FormControl :model-value="endDay" label="Cycle ends on day" disabled />
 					<FormControl :model-value="settings.frequency" label="Payroll frequency" disabled />
 				</div>
-				<div v-if="nextCycle" class="flex flex-wrap items-center gap-2 rounded-4 bg-ch-subtle px-3 py-2">
-					<span class="lucide-clock size-4 shrink-0 text-ch-ink-3" aria-hidden="true" />
-					<span class="font-medium text-ch-ink">Next cycle</span>
+				<div v-for="preview in previews" :key="preview.label" class="flex flex-wrap items-center gap-2 rounded-4 bg-ch-subtle px-3 py-2">
+					<span class="size-4 shrink-0 text-ch-ink-3" :class="preview.icon" aria-hidden="true" />
+					<span class="font-medium text-ch-ink">{{ preview.label }}</span>
 					<span class="ml-auto flex items-center gap-2 tabular-nums">
-						<span class="rounded-3 bg-ch-surface px-2 py-0.5 font-medium text-ch-ink shadow-ch-xs">{{ formatDateShort(nextCycle.from) }}</span>
+						<span class="rounded-3 bg-ch-surface px-2 py-0.5 font-medium text-ch-ink shadow-ch-xs">{{ formatDateShort(preview.from) }}</span>
 						<span class="lucide-arrow-right size-3.5 text-ch-ink-3" aria-hidden="true" />
-						<span class="rounded-3 bg-ch-primary px-2 py-0.5 font-medium text-ch-on-primary">{{ formatDateShort(nextCycle.to) }}</span>
+						<span class="rounded-3 bg-ch-primary px-2 py-0.5 font-medium text-ch-on-primary">{{ formatDateShort(preview.to) }}</span>
 					</span>
 				</div>
 				<p class="text-ch-ink-3">{{ cycleExample }} CentHR runs monthly pay cycles.</p>
@@ -43,6 +43,26 @@
 						:disabled="!settings.can_edit"
 					/>
 				</div>
+			</SettingsSection>
+
+			<SettingsSection title="Who can submit salary slips" icon="lucide-user-check">
+				<template #aside>
+					<StatusBadge pill :tone="submitterRoles.length ? 'blue' : 'gray'" :status="submitterRoles.length ? 'Restricted' : 'Standard permissions'" />
+				</template>
+				<MultiSelect
+					:model-value="submitterRoles"
+					:options="roleOptions"
+					label="Roles that can submit salary slips"
+					placeholder="Anyone allowed to submit Salary Slips"
+					:disabled="!settings.can_edit_submitter_roles"
+					@update:model-value="(roles) => (submitterRoles = roles.map(String))"
+					@update:open="(value: boolean) => value && loadRoles()"
+				/>
+				<p class="text-ch-ink-3">
+					Only these roles can submit salary slips, from this dashboard, a payroll run or Desk. A System Manager always can. Leave empty to let
+					the Salary Slip permissions decide. Applies to all companies.
+					<template v-if="!settings.can_edit_submitter_roles">Only a System Manager can change it.</template>
+				</p>
 			</SettingsSection>
 
 			<SettingsSection title="Confidential batches and auto-attendance" icon="lucide-lock">
@@ -88,7 +108,7 @@
 					/>
 				</div>
 			</SettingsSection>
-			<p v-if="!settings.can_edit" class="text-ch-ink-3">Only an HR Manager can change these settings.</p>
+			<p v-if="!settings.can_edit" class="text-ch-ink-3">Only an HR Manager, or a role that can change Payroll Settings, can change these settings.</p>
 		</div>
 		<div v-else class="flex justify-center py-8"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
 		<template #actions>
@@ -104,11 +124,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Button, Dialog, FormControl, LoadingIndicator, Switch, toast } from "frappe-ui"
+import { Button, Dialog, FormControl, LoadingIndicator, MultiSelect, Switch, toast } from "frappe-ui"
 import StatusBadge from "@/components/StatusBadge.vue"
-import { clearPayrollCycles } from "@/data/payroll"
+import { api } from "@/data/api"
+import { clearPayrollCycles, cycleFor, cycleMonth } from "@/data/payroll"
 import { getPayrollSettings, savePayrollSettings, type PayrollSettings, type SiteSettings } from "@/data/payrollDashboard"
-import { addDays, formatDateShort, toISODate, today } from "@/utils/format"
+import { addDays, formatDateShort, today } from "@/utils/format"
 import SettingsSection from "./SettingsSection.vue"
 import StructureRulesDialog from "./StructureRulesDialog.vue"
 
@@ -127,7 +148,12 @@ const FLAGS: { key: "include_holidays_in_total_working_days" | "process_payroll_
 
 /** The company's own pay cycle and advance recovery, and the calculation rules of HRMS's Payroll
  * Settings, which every company of the site shares. */
-const props = defineProps<{ company: string }>()
+const props = defineProps<{
+	company: string
+	/** The cycle the dashboard shows, previewed with the start day in the form. */
+	from?: string
+	to?: string
+}>()
 const emit = defineEmits<{ saved: [] }>()
 const open = defineModel<boolean>("open", { default: false })
 
@@ -135,6 +161,8 @@ const settings = ref<PayrollSettings | null>(null)
 const startDay = ref<number | string>(1)
 const autoRecover = ref(false)
 const site = ref({} as SiteSettings)
+const submitterRoles = ref<string[]>([])
+const roleOptions = ref<{ label: string; value: string }[]>([])
 const saving = ref(false)
 const rulesOpen = ref(false)
 
@@ -145,7 +173,21 @@ watch(open, async (value) => {
 	startDay.value = settings.value.start_day
 	autoRecover.value = !!settings.value.auto_recover_advances
 	site.value = { ...settings.value.site }
+	submitterRoles.value = [...settings.value.submitter_roles]
+	roleOptions.value = submitterRoles.value.map((role) => ({ label: role, value: role }))
 })
+
+/** All roles, on first opening the picker; the link search needs only the select permission on Role. */
+let rolesLoaded = false
+async function loadRoles() {
+	if (rolesLoaded) return
+	rolesLoaded = true
+	const roles = await api<{ value: string }[]>("frappe.desk.search.search_link", { doctype: "Role", txt: "", page_length: 1000 }).catch(() => {
+		rolesLoaded = false
+		return []
+	})
+	if (roles.length) roleOptions.value = roles.map((r) => ({ label: r.value, value: r.value }))
+}
 
 const day = computed(() => Number(startDay.value))
 const valid = computed(() => Number.isInteger(day.value) && day.value >= 1 && day.value <= 28)
@@ -159,15 +201,17 @@ const cycleExample = computed(() => {
 	if (day.value === 1) return "Calendar months: the July cycle runs from 1 July to 31 July."
 	return `The July cycle runs from ${day.value} June to ${day.value - 1} July. A cycle is named after the month it ends in.`
 })
-/** The cycle after the one today falls in, for the start day in the form. */
-const nextCycle = computed(() => {
-	if (!valid.value) return null
-	const now = new Date(`${today()}T00:00:00`)
-	// The current cycle started this month, or last month when its start day is still to come
-	const offset = now.getDate() >= day.value ? 1 : 0
-	const from = new Date(now.getFullYear(), now.getMonth() + offset, day.value)
-	const following = new Date(from.getFullYear(), from.getMonth() + 1, day.value)
-	return { from: toISODate(from), to: addDays(toISODate(following), -1) }
+/** The dashboard's cycle and the next one, for the start day in the form. The dashboard's cycle is the
+ * one that ends in the same month, so the preview shows how a new start day moves it. */
+const previews = computed(() => {
+	if (!valid.value) return []
+	const next = cycleFor(day.value, addDays(cycleFor(day.value, today()).to, 1))
+	const rows = [{ label: "Next cycle", icon: "lucide-clock", ...next }]
+	if (props.to) {
+		const selected = cycleFor(day.value, `${props.to.slice(0, 8)}01`)
+		rows.unshift({ label: `Selected cycle (${cycleMonth(selected.to)} ${selected.to.slice(0, 4)})`, icon: "lucide-calendar-check", ...selected })
+	}
+	return rows
 })
 
 /** HRMS's own Payroll Settings hold the calculation rules, and more of them than are shown here. */
@@ -178,7 +222,8 @@ function openDesk() {
 async function save() {
 	saving.value = true
 	try {
-		await savePayrollSettings(props.company, day.value, autoRecover.value, site.value)
+		const rolesChanged = [...submitterRoles.value].sort().join("|") !== [...settings.value!.submitter_roles].sort().join("|")
+		await savePayrollSettings(props.company, day.value, autoRecover.value, site.value, rolesChanged ? submitterRoles.value : undefined)
 		clearPayrollCycles(props.company)
 		toast.success("Payroll settings saved")
 		open.value = false

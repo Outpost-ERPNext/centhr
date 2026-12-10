@@ -7,7 +7,7 @@ import { can, loadPermissions } from "@/data/permissions"
  * A short list of records of one DocType, edited one at a time in a dialog: load, add, change and
  * delete. The DocType's own validation and permissions decide what is allowed.
  */
-export function useRecords<T extends Record<string, any>>(doctype: string, fields: string[], blank: () => Partial<T>) {
+export function useRecords<T extends Record<string, any>>(doctype: string, fields: (string | Record<string, string[]>)[], blank: () => Partial<T>) {
 	const rows = ref([]) as Ref<T[]>
 	const loading = ref(false)
 	const saving = ref(false)
