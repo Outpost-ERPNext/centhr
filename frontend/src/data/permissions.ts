@@ -8,9 +8,10 @@ export interface Permissions {
 	submit: boolean
 	cancel: boolean
 	delete: boolean
+	export: boolean
 }
 
-const NONE: Permissions = { read: false, write: false, create: false, submit: false, cancel: false, delete: false }
+const NONE: Permissions = { read: false, write: false, create: false, submit: false, cancel: false, delete: false, export: false }
 const cache = reactive<Record<string, Permissions>>({})
 
 /** DocType-level permissions for the session user. Only for showing or hiding actions. */
@@ -64,5 +65,6 @@ export async function getDocPermissions(doctype: string, name: string): Promise<
 		submit: !!p.submit,
 		cancel: !!p.cancel,
 		delete: !!p.delete,
+		export: !!p.export,
 	}
 }

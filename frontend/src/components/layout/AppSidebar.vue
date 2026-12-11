@@ -43,6 +43,29 @@
 
 		<div class="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1">
 			<SidebarItem label="Dashboard" icon="lucide-layout-dashboard" route="/" :active="route.name === 'Dashboard'" @click="$emit('navigate')" />
+			<SidebarItem
+				label="Notifications"
+				icon="lucide-bell"
+				route="/notifications"
+				:active="route.name === 'Notifications'"
+				@click="$emit('navigate')"
+			>
+				<template #prefix>
+					<span class="relative grid place-items-center">
+						<span class="lucide-bell size-4 text-ink-gray-6" />
+						<span v-if="badge && collapsed" class="absolute -right-1 -top-1 size-2 rounded-full bg-ch-red-dot" />
+					</span>
+				</template>
+				<template #suffix>
+					<span
+						v-if="badge"
+						class="mr-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-ch-red-dot px-1 text-[10px] font-semibold tabular-nums text-white"
+						:aria-label="`${badge} new`"
+					>
+						{{ badge > 99 ? "99+" : badge }}
+					</span>
+				</template>
+			</SidebarItem>
 			<SidebarItem label="Architecture" icon="lucide-brain-circuit" route="/architecture" @click="$emit('navigate')" />
 			<SidebarItem label="Docs" icon="lucide-book-open" :href="DOCS_URL" target="_blank" rel="noopener" @click="$emit('navigate')" />
 			<SidebarSection
@@ -109,6 +132,7 @@ import { can } from "@/data/permissions"
 import { logout, session } from "@/data/session"
 import { ORG_MASTERS } from "@/data/orgMaster"
 import { LEAVE_PAGES } from "@/data/leaves"
+import { summary } from "@/data/notifications"
 import { readStorage, writeStorage } from "@/utils/storage"
 
 // The CentHR space in Frappe Wiki, on this same site
@@ -118,6 +142,9 @@ defineProps<{ mobile?: boolean }>()
 defineEmits<{ navigate: [] }>()
 
 const route = useRoute()
+
+// Unread notifications and approvals waiting for the user
+const badge = computed(() => summary.unread + summary.pending)
 const router = useRouter()
 const { resolvedColorScheme, setColorScheme } = useColorScheme()
 
@@ -148,6 +175,19 @@ const groups: { label: string; items: NavItem[] }[] = [
 		items: [
 			{ label: "Employees", icon: "lucide-users", route: "/employees", doctype: "Employee" },
 			{
+				label: "Department Transfer",
+				icon: "lucide-arrow-left-right",
+				route: "/department-transfers",
+				doctype: "Department Transfer",
+			},
+			{
+				label: "Leaves",
+				icon: "lucide-calendar-days",
+				route: "/leaves",
+				doctypes: LEAVE_PAGES.map((p) => p.doctype),
+				activeOn: LEAVE_PAGES.map((p) => p.route),
+			},
+			{
 				label: "Shift",
 				icon: "lucide-timer",
 				route: "/shifts",
@@ -175,13 +215,7 @@ const groups: { label: string; items: NavItem[] }[] = [
 				doctype: "Attendance Request",
 			},
 			{ label: "Employee Checkin", icon: "lucide-fingerprint", route: "/checkins", doctype: "Employee Checkin" },
-			{
-				label: "Leaves",
-				icon: "lucide-calendar-days",
-				route: "/leaves",
-				doctypes: LEAVE_PAGES.map((p) => p.doctype),
-				activeOn: LEAVE_PAGES.map((p) => p.route),
-			},
+			{ label: "Leave Application", icon: "lucide-file-text", route: "/leave-applications", doctype: "Leave Application" },
 		],
 	},
 	{

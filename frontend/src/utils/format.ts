@@ -119,6 +119,19 @@ export function formatCurrency(value: number | string | null | undefined, curren
 	}
 }
 
+/** A currency amount in short form, such as "₦23.99M", for cards with little room. */
+export function formatCurrencyShort(value: number | string | null | undefined, currency?: string | null): string {
+	if (value === null || value === undefined || value === "") return ""
+	const code = currency || sysdefaults().currency
+	const options: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 2 }
+	// "en-US" keeps the units K, M and B; some locales use lakh and crore instead
+	try {
+		return Number(value).toLocaleString("en-US", code ? { ...options, style: "currency", currency: code } : options)
+	} catch {
+		return Number(value).toLocaleString("en-US", options)
+	}
+}
+
 export function initials(name: string | null | undefined): string {
 	return (name || "?")
 		.split(/\s+/)

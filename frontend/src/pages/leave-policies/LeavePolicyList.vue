@@ -19,6 +19,7 @@
 		noun="leave policy"
 		@clear="list.clearFilters"
 	>
+		<FilterLink v-if="readable('company')" v-model="list.state.filters.company" doctype="Company" placeholder="Company" />
 		<FilterSelect
 			v-model="list.state.filters.state"
 			:options="[
@@ -70,23 +71,32 @@ import { useRouter } from "vue-router"
 import { Button } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
 import FilterBar from "@/components/FilterBar.vue"
+import FilterLink from "@/components/FilterLink.vue"
 import FilterSelect from "@/components/FilterSelect.vue"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import Pager from "@/components/Pager.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { getGroupCounts, useDocList, type Filter } from "@/data/list"
 import { LEAVES_CRUMB } from "@/data/leaves"
-import { can } from "@/data/permissions"
+import { can, useReadableFields } from "@/data/permissions"
 import { docstatusLabel } from "@/utils/status"
 
 const router = useRouter()
 
+const { ready, readable } = useReadableFields("Leave Policy")
+
 const list = useDocList({
 	doctype: "Leave Policy",
-	fields: ["name", "title", "docstatus"],
+	fields: () => ["name", "title", ...(readable("company") ? ["company"] : []), "docstatus"],
+	ready,
 	searchFields: ["title", "name"],
 	defaultSort: { field: "title", order: "asc" },
-	buildFilters: (state) => (state.filters.state ? [["docstatus", "=", Number(state.filters.state)] as Filter] : []),
+	buildFilters: (state) => {
+		const filters: Filter[] = []
+		if (state.filters.company && readable("company")) filters.push(["company", "=", state.filters.company])
+		if (state.filters.state) filters.push(["docstatus", "=", Number(state.filters.state)])
+		return filters
+	},
 })
 
 const hasFilters = computed(() => !!list.state.search || Object.values(list.state.filters).some(Boolean))
@@ -97,8 +107,20 @@ getGroupCounts("Leave Policy Assignment", "leave_policy", [["docstatus", "=", 1]
 	.then((c) => (assignments.value = c))
 	.catch(() => undefined)
 
-const columns: Column[] = [
+const columns = computed<Column[]>(() => [
 	{ key: "title", label: "Leave policy", width: "minmax(240px,3fr)", sortable: true },
+	...(readable("company")
+		? [
+				{
+					key: "company",
+					label: "Company",
+					width: "minmax(160px,2fr)",
+					sortable: true,
+					hideOnMobile: true,
+					format: (v: any) => v || "All companies",
+				} as Column,
+			]
+		: []),
 	{
 		key: "assignments",
 		label: "Assigned employees",
@@ -107,5 +129,5 @@ const columns: Column[] = [
 		format: (_, row) => String(assignments.value[row.name] || 0),
 	},
 	{ key: "docstatus", label: "Status", width: "minmax(90px,1fr)", sortable: true },
-]
+])
 </script>

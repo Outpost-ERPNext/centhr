@@ -113,6 +113,12 @@ const routes: RouteRecordRaw[] = [
 				() => import("@/pages/holiday-lists/HolidayListDetail.vue")
 			),
 			...docRoutes(
+				"department-transfers",
+				"DepartmentTransfer",
+				() => import("@/pages/department-transfers/DepartmentTransferList.vue"),
+				() => import("@/pages/department-transfers/DepartmentTransferDetail.vue")
+			),
+			...docRoutes(
 				"departments",
 				"Department",
 				() => import("@/pages/departments/DepartmentList.vue"),

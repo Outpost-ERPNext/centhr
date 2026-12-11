@@ -16,14 +16,16 @@ export async function fetchLinked(doctype: string, doc: Record<string, any>, lin
 	let fetched: Record<string, any> = {}
 	if (value) {
 		const sources = [...new Set(targets.map((f) => f.fetch_from!.split(".")[1]))]
-		fetched =
-			(await api<Record<string, any>>(
-				"frappe.client.validate_link_and_fetch",
-				{ doctype: link.options, docname: value, fields_to_fetch: sources },
-				{ silent: true }
-			).catch(() => null)) || {}
-		// The link changed again while this was on its way; the later fetch fills the form
-		if (doc[linkField] !== value) return
+		// Frappe whitelists this method for GET only
+		const res = await api<Record<string, any>>(
+			"frappe.client.validate_link_and_fetch",
+			{ doctype: link.options, docname: value, fields_to_fetch: sources },
+			{ silent: true, get: true }
+		).catch(() => null)
+		// The link changed again while this was on its way; the later fetch fills the form.
+		// A failed fetch keeps the values the form has, which the page may have set itself.
+		if (doc[linkField] !== value || !res) return
+		fetched = res
 	}
 	for (const target of targets) {
 		if (target.fetch_if_empty && doc[target.fieldname]) continue

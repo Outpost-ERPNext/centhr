@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.utils import formatdate, getdate
 
 # The buttons of the Desk Holiday List form; they change the holidays table without saving
 TABLE_METHODS = ("get_weekly_off_dates", "get_local_holidays", "clear_table")
@@ -91,6 +92,64 @@ def apply_active_list(doc, method=None):
 		)
 	if messages:
 		frappe.msgprint(" ".join(messages), alert=True)
+
+
+def sync_leave_period(doc, method=None):
+	"""Holiday List on_update. The company's active list sets its Leave Period: a period with the list's
+	dates is created, or the one with the list's previous dates moves with it."""
+	if frappe.flags.centhr_migration or not (doc.is_active and doc.company and doc.from_date and doc.to_date):
+		return
+	from_date, to_date = getdate(doc.from_date), getdate(doc.to_date)
+	if frappe.db.exists("Leave Period", {"company": doc.company, "from_date": from_date, "to_date": to_date}):
+		return
+
+	before = doc.get_doc_before_save()
+	period = None
+	if before and before.company == doc.company and before.from_date and before.to_date:
+		period = frappe.db.get_value(
+			"Leave Period",
+			{"company": doc.company, "from_date": getdate(before.from_date), "to_date": getdate(before.to_date)},
+			"name",
+		)
+
+	# HRMS refuses overlapping periods of one company; the holiday list still saves
+	overlap = frappe.db.get_value(
+		"Leave Period",
+		{
+			"company": doc.company,
+			"from_date": ("<=", to_date),
+			"to_date": (">=", from_date),
+			"name": ("!=", period or ""),
+		},
+		"name",
+	)
+	if overlap:
+		frappe.msgprint(
+			_("Leave Period {0} overlaps {1} to {2}, so no leave period was created for {3}.").format(
+				overlap, formatdate(from_date), formatdate(to_date), doc.name
+			),
+			alert=True,
+			indicator="orange",
+		)
+		return
+
+	if period:
+		leave_period = frappe.get_doc("Leave Period", period)
+		leave_period.update({"from_date": from_date, "to_date": to_date})
+		leave_period.save(ignore_permissions=True)
+		message = _("Leave Period {0} now runs from {1} to {2}.")
+	else:
+		leave_period = frappe.get_doc(
+			{
+				"doctype": "Leave Period",
+				"company": doc.company,
+				"from_date": from_date,
+				"to_date": to_date,
+				"is_active": 1,
+			}
+		).insert(ignore_permissions=True)
+		message = _("Created Leave Period {0} from {1} to {2}.")
+	frappe.msgprint(message.format(leave_period.name, formatdate(from_date), formatdate(to_date)), alert=True)
 
 
 def set_employee_holiday_list(doc, method=None):

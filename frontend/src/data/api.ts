@@ -1,4 +1,4 @@
-import { call, toast } from "frappe-ui"
+import { call, frappeRequest, toast } from "frappe-ui"
 import type { FrappeResourceError } from "frappe-ui"
 import router from "@/router"
 import { session } from "./session"
@@ -6,14 +6,15 @@ import { session } from "./session"
 /**
  * POST to a whitelisted method. Errors are shown as a toast (unless `silent`)
  * and rethrown, so callers can keep their own state consistent.
+ * `get` sends a GET, for methods whitelisted for GET only.
  */
 export async function api<T = any>(
 	method: string,
 	args: Record<string, any> = {},
-	{ silent = false }: { silent?: boolean } = {}
+	{ silent = false, get = false }: { silent?: boolean; get?: boolean } = {}
 ): Promise<T> {
 	try {
-		return await call<T>(method, args)
+		return get ? await frappeRequest<T>({ url: method, method: "GET", params: queryParams(args) }) : await call<T>(method, args)
 	} catch (error) {
 		const err = error as FrappeResourceError
 		if (isSessionExpired(err)) {
@@ -25,6 +26,15 @@ export async function api<T = any>(
 		}
 		throw err
 	}
+}
+
+/** A GET sends each argument as text, so lists and objects go as JSON, as Frappe expects. */
+function queryParams(args: Record<string, any>) {
+	const params: Record<string, string> = {}
+	for (const [key, value] of Object.entries(args)) {
+		if (value !== undefined && value !== null) params[key] = typeof value === "string" ? value : JSON.stringify(value)
+	}
+	return params
 }
 
 /** POSTs to a whitelisted method that answers with a file, and saves that file. */

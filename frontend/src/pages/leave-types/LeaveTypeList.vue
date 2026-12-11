@@ -19,6 +19,7 @@
 		noun="leave type"
 		@clear="list.clearFilters"
 	>
+		<FilterLink v-if="readable('company')" v-model="list.state.filters.company" doctype="Company" placeholder="Company" />
 		<FilterSelect
 			v-model="list.state.filters.kind"
 			:options="[
@@ -68,21 +69,26 @@ import { useRouter } from "vue-router"
 import { Button } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
 import FilterBar from "@/components/FilterBar.vue"
+import FilterLink from "@/components/FilterLink.vue"
 import FilterSelect from "@/components/FilterSelect.vue"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import Pager from "@/components/Pager.vue"
 import { getGroupCounts, useDocList, type Filter } from "@/data/list"
 import { LEAVES_CRUMB } from "@/data/leaves"
-import { can } from "@/data/permissions"
+import { can, useReadableFields } from "@/data/permissions"
 import { formatNumber } from "@/utils/format"
 import { leaveTypeRules } from "./rules"
 
 const router = useRouter()
 
+// Company is a CentHR custom field: asked for only once meta shows the user can read it
+const { ready, readable } = useReadableFields("Leave Type")
+
 const list = useDocList({
 	doctype: "Leave Type",
-	fields: [
+	fields: () => [
 		"name",
+		...(readable("company") ? ["company"] : []),
 		"max_leaves_allowed",
 		"max_continuous_days_allowed",
 		"applicable_after",
@@ -94,9 +100,15 @@ const list = useDocList({
 		"is_optional_leave",
 		"is_compensatory",
 	],
+	ready,
 	searchFields: ["name"],
 	defaultSort: { field: "name", order: "asc" },
-	buildFilters: (state) => (state.filters.kind ? [[state.filters.kind, "=", 1] as Filter] : []),
+	buildFilters: (state) => {
+		const filters: Filter[] = []
+		if (state.filters.company && readable("company")) filters.push(["company", "=", state.filters.company])
+		if (state.filters.kind) filters.push([state.filters.kind, "=", 1])
+		return filters
+	},
 })
 
 const hasFilters = computed(() => !!list.state.search || Object.values(list.state.filters).some(Boolean))
@@ -109,8 +121,20 @@ getGroupCounts("Leave Application", "leave_type", [["docstatus", "<", 2]]).then(
 
 const days = (v: any) => (v ? `${formatNumber(v)} d` : "—")
 
-const columns: Column[] = [
+const columns = computed<Column[]>(() => [
 	{ key: "name", label: "Leave type", width: "minmax(220px,2.4fr)", sortable: true },
+	...(readable("company")
+		? [
+				{
+					key: "company",
+					label: "Company",
+					width: "minmax(150px,1.4fr)",
+					sortable: true,
+					hideOnMobile: true,
+					format: (v: any) => v || "All companies",
+				} as Column,
+			]
+		: []),
 	{ key: "max_leaves_allowed", label: "Max / year", width: "minmax(80px,1fr)", align: "right", sortable: true, format: days },
 	{
 		key: "max_continuous_days_allowed",
@@ -123,5 +147,5 @@ const columns: Column[] = [
 	{ key: "applicable_after", label: "Applicable after", width: "minmax(100px,1fr)", align: "right", sortable: true, format: (v) => (v ? `${v} working d` : "—") },
 	{ key: "allocations", label: "Allocations", width: "minmax(80px,0.9fr)", align: "right", format: (_, row) => String(allocations.value[row.name] || 0) },
 	{ key: "applications", label: "Applications", width: "minmax(80px,0.9fr)", align: "right", format: (_, row) => String(applications.value[row.name] || 0) },
-]
+])
 </script>

@@ -1,15 +1,5 @@
 <template>
-	<PageHeader :crumbs="[{ label: 'Attendance', route: '/attendance' }, { label: 'Attendance Request' }]">
-		<template #actions>
-			<Button
-				v-if="can('Attendance Request').create"
-				variant="solid"
-				icon-left="lucide-plus"
-				label="New request"
-				:route="{ name: 'AttendanceRequestNew', query: newQuery }"
-			/>
-		</template>
-	</PageHeader>
+	<PageHeader :crumbs="[{ label: 'Attendance', route: '/attendance' }, { label: 'Attendance Request' }]" />
 
 	<FilterBar
 		v-model:search="list.state.search"
@@ -91,7 +81,6 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import { useRouter } from "vue-router"
-import { Button } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
 import FilterBar from "@/components/FilterBar.vue"
 import FilterLink from "@/components/FilterLink.vue"
@@ -102,7 +91,7 @@ import Pager from "@/components/Pager.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { useDocList, type Filter } from "@/data/list"
 import { loadMeta, selectOptions } from "@/data/meta"
-import { can, useReadableFields } from "@/data/permissions"
+import { useReadableFields } from "@/data/permissions"
 import { session } from "@/data/session"
 import { formatDateShort } from "@/utils/format"
 import { docstatusLabel } from "@/utils/status"
@@ -147,12 +136,6 @@ const list = useDocList({
 	},
 })
 
-/** Carries the employee and company filters into a new request. */
-const newQuery = computed(() => {
-	const query: Record<string, string> = {}
-	for (const key of ["employee", "company"]) if (list.state.filters[key]) query[key] = list.state.filters[key]
-	return query
-})
 const hasFilters = computed(() => !!list.state.search || Object.values(list.state.filters).some(Boolean))
 
 const columns = computed<Column[]>(() =>

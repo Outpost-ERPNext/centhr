@@ -47,13 +47,31 @@
 				</button>
 			</nav>
 
-			<!-- Advance, approval and overdue totals; each card shows only its rows -->
-			<div v-if="tab === 'dashboard'" class="grid grid-cols-1 gap-3 px-5 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+			<!-- Missing setup that keeps the approvals from reaching the approvers -->
+			<div
+				v-if="setupIssues.length"
+				class="mx-5 mt-4 flex items-start gap-2 rounded-4 bg-ch-amber-bg p-3 text-[13px] text-ch-ink-2"
+				role="status"
+			>
+				<span class="lucide-triangle-alert mt-0.5 size-4 shrink-0 text-ch-amber-ink" />
+				<div class="min-w-0 flex-1">
+					<div class="font-medium text-ch-ink">Until this is set up, only an HR Manager can approve:</div>
+					<ul class="mt-1 list-disc pl-5">
+						<li v-for="issue in setupIssues" :key="issue">{{ issue }}</li>
+					</ul>
+				</div>
+				<a href="/desk/centhr-settings" target="_blank" class="shrink-0 text-ch-primary underline">CentHr Settings</a>
+			</div>
+
+			<!-- Totals, then categories: one row of eight on wide screens; each card shows only its rows -->
+			<div v-if="tab === 'dashboard'" class="grid grid-cols-2 gap-2 px-5 pt-3 md:grid-cols-4 xl:grid-cols-8">
 				<StatCard
+					compact
 					v-for="card in focusCards"
 					:key="card.focus"
 					:label="card.label"
-					:value="formatCurrency(card.stat.amount)"
+					:value="formatCurrencyShort(card.stat.amount)"
+					:title="`${card.label}: ${formatCurrency(card.stat.amount)}`"
 					:sub="card.sub"
 					:tone="card.tone"
 					clickable
@@ -61,14 +79,13 @@
 					:loading="loading"
 					@click="toggleFocus(card.focus)"
 				/>
-			</div>
 
-			<!-- Three Colored Category Metric Cards -->
-			<div v-if="tab === 'dashboard'" class="grid grid-cols-1 gap-3 px-5 pt-3 sm:grid-cols-2 lg:grid-cols-4">
-				<!-- Category 1: IOU Application (Blue) -->
+				<!-- Category 1: Operational Advance Application (Blue) -->
 				<StatCard
-					label="IOU Application"
-					:value="formatCurrency(stats.iou_application.amount)"
+					compact
+					label="Op. Advance"
+					:title="`Operational Advance Application: ${formatCurrency(stats.iou_application.amount)}`"
+					:value="formatCurrencyShort(stats.iou_application.amount)"
 					:sub="`${stats.iou_application.count} applications`"
 					tone="blue"
 					clickable
@@ -77,11 +94,13 @@
 					@click="toggleCategory('IOU Application')"
 				/>
 
-				<!-- Category 2: IOU Claim Settlement – No Linked IOU (Amber) -->
+				<!-- Category 2: Expense Reimbursement (Amber) -->
 				<StatCard
-					label="Claim Settlement · No Linked IOU"
-					:value="formatCurrency(stats.settlement_no_link.amount)"
-					:sub="`${stats.settlement_no_link.count} settlements (Direct)`"
+					compact
+					label="Reimbursement"
+					:title="`Expense Reimbursement: ${formatCurrency(stats.settlement_no_link.amount)}`"
+					:value="formatCurrencyShort(stats.settlement_no_link.amount)"
+					:sub="`${stats.settlement_no_link.count} claims`"
 					tone="amber"
 					clickable
 					:active="selectedCategory === 'IOU Claim Settlement – No Linked IOU'"
@@ -89,11 +108,13 @@
 					@click="toggleCategory('IOU Claim Settlement – No Linked IOU')"
 				/>
 
-				<!-- Category 3: IOU Claim Settlement – Linked IOU (Green) -->
+				<!-- Category 3: Operational Advance Liquidation (Green) -->
 				<StatCard
-					label="Claim Settlement · Linked IOU"
-					:value="formatCurrency(stats.settlement_linked.amount)"
-					:sub="`${stats.settlement_linked.count} settlements (Linked)`"
+					compact
+					label="Liquidation"
+					:title="`Operational Advance Liquidation: ${formatCurrency(stats.settlement_linked.amount)}`"
+					:value="formatCurrencyShort(stats.settlement_linked.amount)"
+					:sub="`${stats.settlement_linked.count} liquidations`"
 					tone="green"
 					clickable
 					:active="selectedCategory === 'IOU Claim Settlement – Linked IOU'"
@@ -103,9 +124,11 @@
 
 				<!-- Category 4: Salary Advance (Gray) -->
 				<StatCard
+					compact
 					label="Salary Advance"
-					:value="formatCurrency(stats.salary_advance.amount)"
-					:sub="`${stats.salary_advance.count} salary advances`"
+					:title="`Salary Advance: ${formatCurrency(stats.salary_advance.amount)}`"
+					:value="formatCurrencyShort(stats.salary_advance.amount)"
+					:sub="`${stats.salary_advance.count} advances`"
 					tone="gray"
 					clickable
 					:active="selectedCategory === 'Salary Advance'"
@@ -135,7 +158,7 @@
 					class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium"
 					:class="categoryBadgeClass(selectedCategory)"
 				>
-					{{ selectedCategory }}
+					{{ iouCategoryLabel(selectedCategory) }}
 					<button
 						type="button"
 						class="hover:opacity-75"
@@ -180,6 +203,9 @@
 					:options="statuses"
 					placeholder="Status"
 				/>
+
+				<!-- Application Date Filter -->
+				<DateFilter v-model:op="dateOp" v-model:from="dateFrom" v-model:to="dateTo" label="Application date" />
 
 				<!-- Closed Transactions Checkbox -->
 				<label class="flex cursor-pointer select-none items-center gap-2 rounded-3 px-2 py-1 text-[13px] text-ch-ink hover:bg-ch-subtle">
@@ -315,24 +341,19 @@
 					<!-- Actions Column -->
 					<template #cell-actions="{ row }">
 						<div class="flex items-center justify-end gap-1" @click.stop>
-							<Button
-								v-for="action in primaryActions(row as IOURow)"
-								:key="action"
-								size="sm"
-								variant="solid"
-								:label="action"
-								@click="startAction(row as IOURow, action)"
-							/>
-							<Dropdown v-if="secondaryActions(row as IOURow).length" :options="dropdownOptions(row as IOURow)">
-								<Button size="sm" variant="ghost" icon="lucide-more-horizontal" aria-label="More actions" />
+							<Dropdown v-if="row.actions?.length" :options="actionOptions(row as IOURow)" align="end">
+								<Button size="sm" variant="solid" label="Action" icon-right="lucide-chevron-down" />
 							</Dropdown>
-							<Button
-								v-else
-								size="sm"
-								variant="ghost"
-								label="View"
-								@click="openDetail(row as IOURow)"
-							/>
+							<template v-else>
+								<span
+									v-if="row.is_pending_approval"
+									class="truncate text-[11.5px] text-ch-ink-3"
+									:title="row.waiting_for ? `Waiting for ${row.waiting_for}` : 'No approver is set; an HR Manager acts'"
+								>
+									{{ row.waiting_for ? `Waiting for ${row.waiting_for}` : "No approver set" }}
+								</span>
+								<Button size="sm" variant="ghost" label="View" @click="openDetail(row as IOURow)" />
+							</template>
 							<Button
 								size="sm"
 								variant="ghost"
@@ -363,6 +384,7 @@ import { computed, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { Button, Checkbox, Dropdown, toast } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
+import DateFilter from "@/components/DateFilter.vue"
 import FilterBar from "@/components/FilterBar.vue"
 import FilterLink from "@/components/FilterLink.vue"
 import FilterSelect from "@/components/FilterSelect.vue"
@@ -372,6 +394,8 @@ import StatusBadge from "@/components/StatusBadge.vue"
 import {
 	exportIOURecords,
 	getIOUDashboard,
+	iouActionOptions,
+	iouCategoryLabel,
 	type IOUAction,
 	type IOUApproverInfo,
 	type IOUCategory,
@@ -379,7 +403,7 @@ import {
 	type IOURow,
 	type IOUStats,
 } from "@/data/iou"
-import { formatCurrency, formatDateShort } from "@/utils/format"
+import { formatCurrency, formatCurrencyShort, formatDateShort } from "@/utils/format"
 import IOUActionDialog from "./IOUActionDialog.vue"
 import IOUDetailDialog from "./IOUDetailDialog.vue"
 
@@ -394,17 +418,17 @@ interface IOUTab {
 }
 const TABS: IOUTab[] = [
 	{ key: "dashboard", label: "Dashboard", noun: "transaction" },
-	{ key: "applications", label: "IOU Applications", noun: "application", category: "IOU Application", stat: "iou_application" },
+	{ key: "applications", label: "Operational Advance Applications", noun: "application", category: "IOU Application", stat: "iou_application" },
 	{
 		key: "claims-no-link",
-		label: "IOU Claim – No Linked IOU",
+		label: "Expense Reimbursement",
 		noun: "claim",
 		category: "IOU Claim Settlement – No Linked IOU",
 		stat: "settlement_no_link",
 	},
 	{
 		key: "claims-linked",
-		label: "IOU Claim – Linked IOU",
+		label: "Operational Advance Liquidation",
 		noun: "claim",
 		category: "IOU Claim Settlement – Linked IOU",
 		stat: "settlement_linked",
@@ -425,6 +449,7 @@ const error = ref<string | null>(null)
 const rows = ref<IOURow[]>([])
 const advanceTypes = ref<string[]>([])
 const statuses = ref<string[]>([])
+const setupIssues = ref<string[]>([])
 
 const stats = ref<IOUStats>({
 	iou_application: { count: 0, amount: 0 },
@@ -443,28 +468,28 @@ const focusCards = computed(() => [
 		focus: "mine" as IOUFocus,
 		label: "Waiting for Me",
 		stat: stats.value.waiting_for_me,
-		sub: `${stats.value.waiting_for_me.count} to approve or pay`,
+		sub: `${stats.value.waiting_for_me.count} to act on`,
 		tone: "green" as const,
 	},
 	{
 		focus: "advances" as IOUFocus,
 		label: "Total Advances",
 		stat: stats.value.advances,
-		sub: `${stats.value.advances.count} employee advances`,
+		sub: `${stats.value.advances.count} advances`,
 		tone: "blue" as const,
 	},
 	{
 		focus: "pending" as IOUFocus,
 		label: "Pending Approval",
 		stat: stats.value.pending_approval,
-		sub: `${stats.value.pending_approval.count} awaiting an approver`,
+		sub: `${stats.value.pending_approval.count} pending`,
 		tone: "amber" as const,
 	},
 	{
 		focus: "overdue" as IOUFocus,
 		label: "Overdue",
 		stat: stats.value.overdue,
-		sub: `${stats.value.overdue.count} past the due date`,
+		sub: `${stats.value.overdue.count} overdue`,
 		tone: "red" as const,
 	},
 ])
@@ -479,6 +504,9 @@ const selectedStatus = ref("")
 const selectedCategory = ref<string>("")
 const selectedFocus = ref<IOUFocus | "">("")
 const showClosed = ref(false)
+const dateOp = ref("")
+const dateFrom = ref("")
+const dateTo = ref("")
 
 // Detail modal
 const detailOpen = ref(false)
@@ -495,7 +523,7 @@ const ALL_COLUMNS: Column[] = [
 	{ key: "due_date", label: "Due Date", width: "120px", sortable: true },
 	{ key: "approvers", label: "Approvers", width: "105px" },
 	{ key: "status", label: "Status", width: "130px", sortable: true },
-	{ key: "actions", label: "Actions", width: "150px", align: "right" },
+	{ key: "actions", label: "Actions", width: "190px", align: "right" },
 ]
 
 // Every row on a category tab has that category, so it has no Category column
@@ -512,6 +540,7 @@ const hasActiveFilters = computed(() => {
 			selectedStatus.value ||
 			selectedCategory.value ||
 			selectedFocus.value ||
+			dateOp.value ||
 			showClosed.value
 	)
 })
@@ -528,6 +557,9 @@ function currentFilters() {
 		focus: fixed ? undefined : selectedFocus.value || undefined,
 		search: searchQuery.value || undefined,
 		closed: showClosed.value ? 1 : 0,
+		...(dateOp.value && dateFrom.value
+			? { date_op: dateOp.value, date_from: dateFrom.value, date_to: dateTo.value || undefined }
+			: {}),
 	}
 }
 
@@ -540,6 +572,7 @@ async function loadData() {
 		stats.value = res.stats || stats.value
 		advanceTypes.value = res.advance_types || []
 		statuses.value = res.statuses || []
+		setupIssues.value = res.setup_issues || []
 	} catch (err: any) {
 		error.value = err?.message || "Failed to load IOU dashboard data"
 	} finally {
@@ -549,7 +582,7 @@ async function loadData() {
 
 // Watch filters to reload data
 let debounceTimer: any = null
-watch([tab, selectedCompany, selectedEmployee, selectedAdvanceType, selectedStatus, selectedCategory, selectedFocus, showClosed], () => {
+watch([tab, selectedCompany, selectedEmployee, selectedAdvanceType, selectedStatus, selectedCategory, selectedFocus, showClosed, dateOp, dateFrom, dateTo], () => {
 	loadData()
 })
 
@@ -580,6 +613,9 @@ function clearFilters() {
 	selectedStatus.value = ""
 	selectedCategory.value = ""
 	selectedFocus.value = ""
+	dateOp.value = ""
+	dateFrom.value = ""
+	dateTo.value = ""
 	showClosed.value = false
 }
 
@@ -606,24 +642,10 @@ const reportOptions = ["IOU Advance Summary", "IOU Advance Report"].map((report)
 	onClick: () => window.open(`/desk/query-report/${encodeURIComponent(report)}`, "_blank"),
 }))
 
-// Approve and Pay are one click away; Reject and Modify sit in the menu
-const PRIMARY: IOUAction[] = ["Approve", "Pay"]
-
-function primaryActions(row: IOURow) {
-	return (row.actions || []).filter((action) => PRIMARY.includes(action))
-}
-
-function secondaryActions(row: IOURow) {
-	return (row.actions || []).filter((action) => !PRIMARY.includes(action))
-}
-
-function dropdownOptions(row: IOURow) {
+// One "Action" menu: what the user can do now, then View
+function actionOptions(row: IOURow) {
 	return [
-		...secondaryActions(row).map((action) => ({
-			label: action,
-			icon: action === "Reject" ? "lucide-x" : "lucide-pencil",
-			onClick: () => startAction(row, action),
-		})),
+		...iouActionOptions(row.actions, (action) => startAction(row, action)),
 		{ label: "View", icon: "lucide-eye", onClick: () => openDetail(row) },
 	]
 }
@@ -662,9 +684,9 @@ async function exportExcel() {
 }
 
 function shortCategory(cat: string) {
-	if (cat === "IOU Application") return "Application"
-	if (cat === "IOU Claim Settlement – No Linked IOU") return "Claim (No Link)"
-	if (cat === "IOU Claim Settlement – Linked IOU") return "Claim (Linked)"
+	if (cat === "IOU Application") return "Op. Advance"
+	if (cat === "IOU Claim Settlement – No Linked IOU") return "Reimbursement"
+	if (cat === "IOU Claim Settlement – Linked IOU") return "Liquidation"
 	return cat
 }
 

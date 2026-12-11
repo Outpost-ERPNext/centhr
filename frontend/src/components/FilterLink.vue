@@ -1,5 +1,5 @@
 <template>
-	<div class="w-[calc(50%-4px)] sm:w-44">
+	<div class="filter-field w-[calc(50%-4px)] sm:w-44">
 		<LinkField
 			:doctype="doctype"
 			:model-value="modelValue || null"

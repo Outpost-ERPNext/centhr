@@ -20,7 +20,7 @@ class LeavePolicyMigrator(Migrator):
 	# Matched through the log instead, see get_local_policies
 	duplicate_fields = ()
 	title_field = "title"
-	# Leave Policy has no company field
+	# Company is optional on Leave Policy (empty means every company), so every Leave Policy is fetched
 	filter_by_company = False
 
 	def prepare(self, remote: dict) -> dict:

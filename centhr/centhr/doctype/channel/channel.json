@@ -1,13 +1,14 @@
 {
  "actions": [],
  "autoname": "field:channel",
- "creation": "2026-10-07 20:30:00.000000",
+ "creation": "2026-10-07 20:30:00",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "channel",
   "disabled",
   "enable_payment_approval",
+  "company",
   "column_break_accounts",
   "income_account",
   "expense_account"
@@ -49,10 +50,18 @@
    "fieldtype": "Link",
    "label": "Expense Account",
    "options": "Account"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
   }
  ],
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-10-07 20:30:00.000000",
+ "modified": "2026-12-11 16:03:46.806151",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "Channel",

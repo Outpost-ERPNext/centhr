@@ -105,6 +105,8 @@ after_install = [
 	"centhr.customization.payroll.create_custom_fields",
 	"centhr.customization.employee_advance.create_custom_fields",
 	"centhr.customization.expense_claim.create_custom_fields",
+	"centhr.customization.leave_type.create_custom_fields",
+	"centhr.customization.leave_policy.create_custom_fields",
 	"centhr.leave_policy.setup.setup_leave_policy",
 	"centhr.customization.attendance_request.setup_attendance_approval",
 	"centhr.customization.employee_advance_workflow.setup_employee_advance_approval",
@@ -118,6 +120,8 @@ after_migrate = [
 	"centhr.customization.payroll.create_custom_fields",
 	"centhr.customization.employee_advance.create_custom_fields",
 	"centhr.customization.expense_claim.create_custom_fields",
+	"centhr.customization.leave_type.create_custom_fields",
+	"centhr.customization.leave_policy.create_custom_fields",
 	"centhr.leave_policy.setup.setup_leave_policy",
 	"centhr.customization.attendance_request.setup_attendance_approval",
 	"centhr.customization.employee_advance_workflow.setup_employee_advance_approval",
@@ -133,6 +137,8 @@ after_migrate = [
 after_uninstall = [
 	"centhr.customization.employee.delete_custom_fields",
 	"centhr.customization.holiday_list.delete_custom_fields",
+	"centhr.customization.leave_type.delete_custom_fields",
+	"centhr.customization.leave_policy.delete_custom_fields",
 	"centhr.customization.employee_advance.delete_custom_fields",
 	"centhr.customization.expense_claim.delete_custom_fields",
 ]
@@ -202,7 +208,10 @@ doc_events = {
 	"*": {"on_change": "centhr.api.notifications.notify_workflow_change"},
 	"Holiday List": {
 		"validate": "centhr.api.holiday_list.validate_active",
-		"on_update": "centhr.api.holiday_list.apply_active_list",
+		"on_update": [
+			"centhr.api.holiday_list.apply_active_list",
+			"centhr.api.holiday_list.sync_leave_period",
+		],
 	},
 	"Employee": {
 		"validate": [
@@ -269,7 +278,10 @@ doc_events = {
 		"on_update_after_submit": "centhr.api.update.payment_entry.enqueue_payment_entry_update",
 		"on_trash": "centhr.api.delete.payment_entry.enqueue_payment_entry_delete",
 	},
+	"Leave Policy": {"validate": "centhr.leave_policy.company.validate_leave_policy"},
+	"Leave Policy Assignment": {"validate": "centhr.leave_policy.company.validate_leave_policy_assignment"},
 	"Leave Allocation": {
+		"validate": "centhr.leave_policy.company.validate_leave_allocation",
 		"after_insert": "centhr.api.post.leave_allocation.enqueue_leave_allocation_sync",
 		"on_update": "centhr.api.update.leave_allocation.enqueue_leave_allocation_update",
 		"on_cancel": "centhr.api.update.leave_allocation.enqueue_leave_allocation_update",

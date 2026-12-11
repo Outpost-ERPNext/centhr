@@ -96,6 +96,7 @@ def pay_advance(name: str, bank_account: str, reference_no: str | None = None, p
 	doc = frappe.get_doc(ADVANCE, name)
 	if routing.state_of(doc) != routing.STATE_FINANCE_1 or doc.docstatus != 0:
 		frappe.throw(_("IOU {0} is not waiting for payment.").format(name))
+	routing.refresh_approver(doc)
 	if not routing.can_act(doc):
 		frappe.throw(_("Only Finance 2 or their proxy can pay this IOU."), frappe.PermissionError)
 	if doc.finance_1_approved_by == frappe.session.user:

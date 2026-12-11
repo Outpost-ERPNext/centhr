@@ -25,6 +25,8 @@ export interface DocField {
 	collapsible?: 0 | 1
 	permlevel?: number
 	idx?: number
+	/** Computed by the controller, not stored. */
+	is_virtual?: 0 | 1
 }
 
 export interface DocTypeMeta {
@@ -55,25 +57,39 @@ export interface LayoutTab {
 
 /** Field types that only shape the layout and never hold a value. */
 export const LAYOUT_TYPES = ["Tab Break", "Section Break", "Column Break"]
-export const NO_VALUE_TYPES = [...LAYOUT_TYPES, "HTML", "Button", "Image", "Fold", "Heading"]
+export const NO_VALUE_TYPES = [...LAYOUT_TYPES, "HTML", "Button", "Image", "Fold", "Heading", "Vue Component"]
 // A child table shows at most this many of its "In List View" fields as columns
 export const MAX_TABLE_COLUMNS = 9
 
 const cache = reactive<Record<string, DocTypeMeta>>({})
 const pending: Record<string, Promise<void>> = {}
+const loadedAt: Record<string, number> = {}
+// Meta older than this is fetched again, so fields and tabs added meanwhile show up without a reload
+const FRESH_MS = 30_000
 
 /**
  * Loads a DocType's meta (with custom fields and property setters) and its child tables'.
- * `refresh` fetches it again, so fields added or deleted since the last load show up.
+ * `refresh` waits for a fresh copy. A cached copy older than FRESH_MS resolves at once and is
+ * fetched again in the background; `cache` is reactive, so pages redraw when it lands.
  */
 export function loadMeta(doctype: string, { refresh = false }: { refresh?: boolean } = {}): Promise<void> {
-	if (cache[doctype] && !refresh) return Promise.resolve()
+	const cached = !!cache[doctype]
+	if (cached && !refresh && Date.now() - (loadedAt[doctype] || 0) < FRESH_MS) return Promise.resolve()
 	if (!pending[doctype]) {
 		pending[doctype] = api<{ docs: DocTypeMeta[] }>("frappe.desk.form.load.getdoctype", { doctype })
 			.then((res) => {
-				for (const doc of res.docs) cache[doc.name] = doc
+				const now = Date.now()
+				for (const doc of res.docs) {
+					cache[doc.name] = doc
+					loadedAt[doc.name] = now
+				}
 			})
 			.finally(() => delete pending[doctype])
+	}
+	if (cached && !refresh) {
+		// The cached copy serves until the new one arrives; keep it if the fetch fails
+		pending[doctype].catch(() => {})
+		return Promise.resolve()
 	}
 	return pending[doctype]
 }

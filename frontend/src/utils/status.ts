@@ -3,6 +3,7 @@ export type Tone = "green" | "amber" | "red" | "blue" | "gray"
 const TONES: Record<string, Record<string, Tone>> = {
 	Employee: { Active: "green", Inactive: "red", Suspended: "amber", Left: "gray" },
 	"Leave Application": { Open: "amber", Approved: "green", Rejected: "red", Cancelled: "gray" },
+	"Department Transfer": { Pending: "amber", Approved: "green", Rejected: "red" },
 	Attendance: {
 		Present: "green",
 		"Work From Home": "blue",

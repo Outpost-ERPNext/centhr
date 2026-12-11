@@ -227,6 +227,19 @@ class IntegrationTestIOU(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			self.act(self.finance_1, doc, actions.APPROVE)
 
+	def test_migrated_iou_without_an_approver_goes_to_the_line_manager(self):
+		# A migrated IOU was saved without routing, so it has no stored approver
+		doc = self.apply()
+		doc.db_set({"line_manager": None, "current_approver": None, "proxy_approver": None})
+		doc.reload()
+		self.assertEqual(actions.available_actions(doc, self.hod_user), [actions.APPROVE, actions.REJECT, actions.MODIFY])
+		self.assertEqual(actions.available_actions(doc, self.finance_1), [])
+
+		doc = self.act(self.hod_user, doc, actions.APPROVE)
+		self.assertEqual(doc.workflow_state, routing.STATE_HOD)
+		self.assertEqual(doc.hod_approved_by, self.hod_user)
+		self.assertEqual(doc.current_approver, self.finance_1)
+
 	def test_proxy_can_approve_for_the_hod(self):
 		doc = self.act(self.proxy, self.apply(), actions.APPROVE)
 		self.assertEqual(doc.workflow_state, routing.STATE_HOD)
@@ -235,9 +248,18 @@ class IntegrationTestIOU(IntegrationTestCase):
 	def test_finance_2_cannot_approve_without_paying(self):
 		doc = self.act(self.hod_user, self.apply(), actions.APPROVE)
 		doc = self.act(self.finance_1, doc, actions.APPROVE)
-		self.assertEqual(actions.available_actions(doc, self.finance_2), [actions.PAY])
+		self.assertEqual(actions.available_actions(doc, self.finance_2), [actions.PAY, actions.REJECT])
 		with self.assertRaises(frappe.PermissionError):
 			self.act(self.finance_2, doc, actions.APPROVE)
+
+	def test_finance_2_can_reject(self):
+		doc = self.act(self.hod_user, self.apply(), actions.APPROVE)
+		doc = self.act(self.finance_1, doc, actions.APPROVE)
+		doc = self.act(self.finance_2, doc, actions.REJECT, reason="No budget this month")
+		self.assertEqual(doc.workflow_state, routing.STATE_REJECTED)
+		self.assertEqual(doc.rejected_stage, routing.FINANCE_2)
+		self.assertEqual(doc.rejected_by, self.finance_2)
+		self.assertEqual(doc.docstatus, 0)
 
 	def test_finance_1_approver_cannot_pay(self):
 		doc = self.act(self.hod_user, self.apply(), actions.APPROVE)

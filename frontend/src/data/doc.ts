@@ -27,6 +27,7 @@ export async function loadDoc(doctype: string, name: string) {
 		submit: !!p.submit,
 		cancel: !!p.cancel,
 		delete: !!p.delete,
+		export: !!p.export,
 	}
 	return { doc: res.docs[0], docinfo: res.docinfo, permissions }
 }

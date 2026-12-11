@@ -1,5 +1,5 @@
 <template>
-	<div class="w-[calc(50%-4px)] sm:w-40">
+	<div class="filter-field w-[calc(50%-4px)] sm:w-44">
 		<Combobox
 			v-if="searchable"
 			class="w-full"

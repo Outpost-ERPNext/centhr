@@ -9,6 +9,7 @@ import frappe
 from frappe.utils import add_days, add_months, date_diff, flt, get_first_day, get_last_day, getdate, today
 from hrms.hr.utils import create_additional_leave_ledger_entry, get_holidays_for_employee
 
+from centhr.leave_policy.company import is_for_company
 from centhr.leave_policy.rules import ANNUAL, CARRY_FORWARD_EXPIRY, RULES, get_employee, is_confirmed, is_eligible
 
 # Attendance that counts as a day worked; leave counts too unless it is unpaid
@@ -36,7 +37,11 @@ class YearlyAllocator:
 		for name in frappe.get_all("Employee", filters={"status": "Active"}, pluck="name"):
 			employee = get_employee(name)
 			for leave_type, rule in RULES.items():
-				if is_eligible(rule, employee, self.on_date) and not self.has_allocation(name, leave_type):
+				if (
+					is_eligible(rule, employee, self.on_date)
+					and is_for_company(leave_type, employee.company)
+					and not self.has_allocation(name, leave_type)
+				):
 					run_logged(self.allocate, employee, leave_type, rule)
 
 	def allocate(self, employee, leave_type: str, rule):

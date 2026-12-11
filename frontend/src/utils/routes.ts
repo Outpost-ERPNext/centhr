@@ -14,6 +14,7 @@ const ROUTES: Record<string, string> = {
 	"Shift Assignment": "/shift-assignments",
 	"Holiday List": "/holiday-lists",
 	Department: "/departments",
+	"Department Transfer": "/department-transfers",
 	"Employee Grade": "/grades",
 	Designation: "/designations",
 	"Cost Center": "/cost-centers",

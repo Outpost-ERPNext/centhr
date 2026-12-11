@@ -6,7 +6,7 @@ export interface LeavePage {
 	description: string
 }
 
-/** Leave masters and records, shown as cards on the Leaves page. */
+/** Leave masters and records, shown as cards on the Leaves page. Leave Application is under Attendance & Leaves in the sidebar. */
 export const LEAVE_PAGES: LeavePage[] = [
 	{ label: "Leave Type", icon: "lucide-tags", route: "/leave-types", doctype: "Leave Type", description: "Kinds of leave and their rules" },
 	{ label: "Leave Period", icon: "lucide-calendar-range", route: "/leave-periods", doctype: "Leave Period", description: "Leave years of each company" },
@@ -24,13 +24,6 @@ export const LEAVE_PAGES: LeavePage[] = [
 		route: "/leave-allocations",
 		doctype: "Leave Allocation",
 		description: "Leave days given to each employee",
-	},
-	{
-		label: "Leave Application",
-		icon: "lucide-file-text",
-		route: "/leave-applications",
-		doctype: "Leave Application",
-		description: "Leave requests and their approval",
 	},
 ]
 

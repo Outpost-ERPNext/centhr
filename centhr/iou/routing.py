@@ -94,14 +94,54 @@ def acted_as(previous, user: str, stage: str | None) -> str:
 	return stage
 
 
+def resolved_approver(doc) -> tuple[str | None, str | None]:
+	"""(approver, proxy) of the current stage. A migrated document, or one saved before its line manager
+	or the Finance user was set, has no stored approver: then find them now."""
+	if doc.get("current_approver"):
+		return doc.current_approver, doc.get("proxy_approver")
+	stage = stage_of(doc)
+	if stage == HOD:
+		approver = doc.get("line_manager") or line_manager_of(doc.get("employee"))
+	else:
+		approver = approver_for(doc, stage)
+	return approver, _cached("proxy", approver, settings.proxy_for)
+
+
+def line_manager_of(employee: str | None) -> str | None:
+	return _cached("line_manager", employee, get_line_manager) if employee else None
+
+
+def _cached(kind: str, key, lookup):
+	"""The dashboard asks once per row: while it sets frappe.flags.iou_approver_cache, ask once per key."""
+	cache = frappe.flags.iou_approver_cache
+	if cache is None:
+		return lookup(key)
+	if (kind, key) not in cache:
+		cache[(kind, key)] = lookup(key)
+	return cache[(kind, key)]
+
+
+def refresh_approver(doc):
+	"""Before an action: store the approver found now on the document (in memory; the workflow save
+	keeps it), so the workflow conditions on current_approver pass."""
+	if doc.docstatus != 0 or doc.get("current_approver") or not stage_of(doc):
+		return
+	approver, proxy = resolved_approver(doc)
+	if stage_of(doc) == HOD and approver:
+		doc.line_manager = approver
+	doc.current_approver = approver
+	doc.proxy_approver = proxy
+
+
 def can_act(doc, user: str | None = None) -> bool:
-	"""The approver of the current stage or their proxy. HR acts when the employee has no line manager."""
+	"""The approver of the current stage or their proxy. HR acts when the stage has no approver."""
 	user = user or frappe.session.user
 	if not stage_of(doc) or doc.docstatus != 0:
 		return False
-	if user in (doc.get("current_approver"), doc.get("proxy_approver")):
+	approver, proxy = resolved_approver(doc)
+	if user in (approver, proxy):
 		return True
-	return not doc.get("current_approver") and "HR Manager" in frappe.get_roles(user)
+	return not approver and "HR Manager" in frappe.get_roles(user)
 
 
 def share_with_approvers(doc):

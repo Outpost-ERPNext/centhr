@@ -34,81 +34,6 @@
 			<StatusBadge v-if="!page.isNew" pill doctype="Employee" :status="page.doc.value.status" />
 		</template>
 
-		<template #tab-attendance_and_leave_details="{ tab }">
-			<div class="flex flex-col gap-6">
-				<div>
-					<h3 class="mb-3 text-[13px] font-medium text-ch-ink-2">Leave balance</h3>
-					<div v-if="balances.length" class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
-						<div v-for="b in balances" :key="b.type" class="rounded-4 border border-ch-line p-3">
-							<div class="truncate text-[13px] text-ch-ink-2">{{ b.type }}</div>
-							<div class="mt-1 text-[20px] font-semibold tabular-nums text-ch-ink">
-								{{ formatNumber(b.remaining_leaves) }}
-								<span class="text-[12px] font-normal text-ch-ink-3">of {{ formatNumber(b.total_leaves) }} days left</span>
-							</div>
-							<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-ch-subtle">
-								<div
-									class="h-full rounded-full bg-ch-green-dot"
-									:style="{ width: `${b.total_leaves ? Math.min(100, (b.remaining_leaves / b.total_leaves) * 100) : 0}%` }"
-								/>
-							</div>
-							<div class="mt-2 text-[12px] text-ch-ink-3">
-								Taken {{ formatNumber(b.leaves_taken) }} · Pending {{ formatNumber(b.leaves_pending_approval) }}
-							</div>
-						</div>
-					</div>
-					<p v-else class="text-[13px] text-ch-ink-3">No leave allocated for today's date.</p>
-				</div>
-
-				<div>
-					<div class="mb-3 flex items-center justify-between">
-						<h3 class="text-[13px] font-medium text-ch-ink-2">Attendance this month</h3>
-						<RouterLink :to="`/attendance?employee=${encodeURIComponent(page.doc.value.name)}`" class="text-[13px] text-ch-ink-3 hover:text-ch-ink">
-							View all
-						</RouterLink>
-					</div>
-					<div class="flex flex-wrap gap-2">
-						<div
-							v-for="(count, status) in attendanceCounts"
-							:key="status"
-							class="flex items-center gap-2 rounded-4 border border-ch-line px-3 py-2 text-[13px]"
-						>
-							<StatusBadge doctype="Attendance" :status="String(status)" />
-							<span class="font-semibold tabular-nums">{{ count }}</span>
-						</div>
-						<p v-if="!Object.keys(attendanceCounts).length" class="text-[13px] text-ch-ink-3">
-							No submitted attendance this month.
-						</p>
-					</div>
-				</div>
-
-				<div>
-					<div class="mb-3 flex items-center justify-between">
-						<h3 class="text-[13px] font-medium text-ch-ink-2">Recent leave applications</h3>
-						<RouterLink :to="`/leave-applications?employee=${encodeURIComponent(page.doc.value.name)}`" class="text-[13px] text-ch-ink-3 hover:text-ch-ink">
-							View all
-						</RouterLink>
-					</div>
-					<div class="flex flex-col">
-						<RouterLink
-							v-for="la in leaveApplications"
-							:key="la.name"
-							:to="`/leave-applications/${encodeURIComponent(la.name)}`"
-							class="flex items-center gap-3 border-b border-ch-line py-2 text-[13px] last:border-0 hover:bg-ch-hover"
-						>
-							<span class="min-w-0 flex-1 truncate">
-								<span class="font-medium text-ch-ink">{{ la.leave_type }}</span>
-								<span class="text-ch-ink-3"> · {{ formatDateShort(la.from_date) }} – {{ formatDateShort(la.to_date) }} · {{ formatNumber(la.total_leave_days) }} d</span>
-							</span>
-							<StatusBadge doctype="Leave Application" :status="la.status" />
-						</RouterLink>
-						<p v-if="!leaveApplications.length" class="text-[13px] text-ch-ink-3">No leave applications yet.</p>
-					</div>
-				</div>
-
-				<DocDetail v-if="tab" doctype="Employee" :doc="page.doc.value" :tab="tab" show-empty />
-			</div>
-		</template>
-
 		<template v-if="!page.isNew && !page.editing.value" #aside>
 			<SummaryCard
 				title="Summary"
@@ -158,29 +83,17 @@
 import { computed, ref, watch } from "vue"
 import { Avatar, Badge, toast } from "frappe-ui"
 import DocPageShell from "@/components/DocPageShell.vue"
-import DocDetail from "@/components/DocDetail.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import SummaryCard from "@/components/SummaryCard.vue"
 import { useDocPage } from "@/data/useDocPage"
 import { api } from "@/data/api"
-import { getCount, getGroupCounts, getList } from "@/data/list"
+import { getCount, getList } from "@/data/list"
 import { getMeta } from "@/data/meta"
-import { formatDate, formatDateShort, formatNumber, timeAgo, toISODate, today } from "@/utils/format"
+import { formatDate, timeAgo } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
 
 const props = defineProps<{ name: string | null }>()
 
-interface Balance {
-	type: string
-	total_leaves: number
-	remaining_leaves: number
-	leaves_taken: number
-	leaves_pending_approval: number
-}
-
-const balances = ref<Balance[]>([])
-const attendanceCounts = ref<Record<string, number>>({})
-const leaveApplications = ref<Record<string, any>[]>([])
 const reportsToName = ref("")
 const connections = ref<{ label: string; icon: string; route: string; count: number }[]>([])
 
@@ -274,27 +187,8 @@ function onChange(fieldname: string, value: any) {
 async function loadExtras(doc: Record<string, any>) {
 	if (page.isNew || !doc.name) return
 	const employee = doc.name
-	const monthStart = toISODate(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 
 	const tasks: Promise<unknown>[] = [
-		api("hrms.hr.doctype.leave_application.leave_application.get_leave_details", { employee, date: today() }, { silent: true })
-			.then((res: any) => {
-				balances.value = Object.entries(res?.leave_allocation || {}).map(([type, b]: [string, any]) => ({ type, ...b }))
-			})
-			.catch(() => (balances.value = [])),
-		getGroupCounts("Attendance", "status", [
-			["employee", "=", employee],
-			["docstatus", "=", 1],
-			["attendance_date", ">=", monthStart],
-		]).then((counts) => (attendanceCounts.value = counts)),
-		getList({
-			doctype: "Leave Application",
-			fields: ["name", "leave_type", "from_date", "to_date", "total_leave_days", "status"],
-			filters: [["employee", "=", employee]],
-			order_by: "from_date desc",
-			limit: 5,
-			silent: true,
-		}).then((rows) => (leaveApplications.value = rows)),
 		api<typeof syncStatus.value>("centhr.api.employee.get_entity_sync_status", { employee }, { silent: true })
 			.then((rows) => (syncStatus.value = rows || []))
 			.catch(() => (syncStatus.value = [])),

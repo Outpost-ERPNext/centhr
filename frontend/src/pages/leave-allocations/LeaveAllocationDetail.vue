@@ -65,6 +65,7 @@
 import { computed, ref } from "vue"
 import LinkField from "@/components/fields/LinkField.vue"
 import { getList } from "@/data/list"
+import { useReadableFields } from "@/data/permissions"
 import { useRoute } from "vue-router"
 import DocPageShell from "@/components/DocPageShell.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
@@ -98,10 +99,16 @@ const hiddenFields = computed(() =>
 	companyEditable.value ? ["naming_series", "amended_from", "company"] : ["naming_series", "amended_from"]
 )
 
+const leaveTypeFields = useReadableFields("Leave Type")
+
 const linkFilters = {
 	employee: (doc: Record<string, any>) => ({ status: "Active", ...(doc.company ? { company: doc.company } : {}) }),
-	// As in the HRMS Leave Allocation form: leave without pay is never allocated
-	leave_type: () => ({ is_lwp: 0 }),
+	// As in the HRMS Leave Allocation form: leave without pay is never allocated.
+	// A leave type with a company is only for that company's employees; one without is for all companies.
+	leave_type: (doc: Record<string, any>) => ({
+		is_lwp: 0,
+		...(doc.company && leaveTypeFields.readable("company") ? { company: ["in", [doc.company, ""]] } : {}),
+	}),
 }
 
 function setCompany(company: string | null) {
@@ -111,6 +118,8 @@ function setCompany(company: string | null) {
 	// An employee from another company would be re-fetched over the chosen company on save
 	d.employee = null
 	d.employee_name = null
+	// The leave type may belong to the previous company
+	d.leave_type = null
 	d.department = null
 }
 

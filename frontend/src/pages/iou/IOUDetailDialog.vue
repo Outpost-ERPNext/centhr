@@ -13,7 +13,7 @@
 							class="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
 							:class="categoryClass(row.category)"
 						>
-							{{ row.category }}
+							{{ iouCategoryLabel(row.category) }}
 						</span>
 						<StatusBadge :doctype="row.doctype" :status="row.status" pill />
 					</div>
@@ -196,14 +196,13 @@
 			<div class="flex justify-end gap-2">
 				<Button label="Close" @click="isOpen = false" />
 				<!-- What the current user can do now (SOP approval steps) -->
-				<Button
-					v-for="action in detailDoc?.actions || []"
-					:key="action"
-					:variant="action === 'Approve' || action === 'Pay' ? 'solid' : 'subtle'"
-					:theme="action === 'Reject' ? 'red' : 'gray'"
-					:label="action"
-					@click="emit('action', action)"
-				/>
+				<Dropdown
+					v-if="detailDoc?.actions?.length"
+					:options="iouActionOptions(detailDoc.actions, (action) => emit('action', action))"
+					align="end"
+				>
+					<Button variant="solid" label="Action" icon-right="lucide-chevron-down" />
+				</Dropdown>
 			</div>
 		</template>
 	</Dialog>
@@ -211,9 +210,9 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Button, Dialog } from "frappe-ui"
+import { Button, Dialog, Dropdown } from "frappe-ui"
 import StatusBadge from "@/components/StatusBadge.vue"
-import { getIOUDetail, type IOUAction, type IOURow, type IOUExpenseItem } from "@/data/iou"
+import { getIOUDetail, iouActionOptions, iouCategoryLabel, type IOUAction, type IOURow, type IOUExpenseItem } from "@/data/iou"
 import { formatCurrency, formatDateShort, formatDateTime } from "@/utils/format"
 
 const props = defineProps<{

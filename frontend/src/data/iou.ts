@@ -6,6 +6,18 @@ export type IOUCategory =
 	| "IOU Claim Settlement – Linked IOU"
 	| "Salary Advance"
 
+/** Display names; the category values stay the API's filter keys. */
+export const IOU_CATEGORY_LABEL: Record<IOUCategory, string> = {
+	"IOU Application": "Operational Advance Application",
+	"IOU Claim Settlement – No Linked IOU": "Expense Reimbursement",
+	"IOU Claim Settlement – Linked IOU": "Operational Advance Liquidation",
+	"Salary Advance": "Salary Advance",
+}
+
+export function iouCategoryLabel(category?: string | null): string {
+	return IOU_CATEGORY_LABEL[category as IOUCategory] ?? category ?? ""
+}
+
 export interface IOUApproverInfo {
 	user?: string | null
 	name?: string | null
@@ -18,6 +30,25 @@ export type IOUDoctype = "IOU and Loans" | "Employee Advance" | "Expense Claim"
 
 /** What the current user can do with a record (worked out on the server, SOP approval steps) */
 export type IOUAction = "Approve" | "Reject" | "Modify" | "Pay"
+
+// Approve and Pay never come together: an approver approves, Finance 2 pays
+const ACTION_ORDER: IOUAction[] = ["Approve", "Pay", "Reject", "Modify"]
+const ACTION_ICON: Record<IOUAction, string> = {
+	Approve: "lucide-check",
+	Reject: "lucide-x",
+	Modify: "lucide-pencil",
+	Pay: "lucide-banknote",
+}
+
+/** The options of the "Action" menu: the user's actions in SOP order. */
+export function iouActionOptions(actions: IOUAction[] | undefined, onAction: (action: IOUAction) => void) {
+	return ACTION_ORDER.filter((action) => actions?.includes(action)).map((action) => ({
+		label: action,
+		icon: ACTION_ICON[action],
+		theme: action === "Reject" ? ("red" as const) : undefined,
+		onClick: () => onAction(action),
+	}))
+}
 
 export interface IOURow {
 	doctype: IOUDoctype
@@ -50,6 +81,8 @@ export interface IOURow {
 	repay_from_salary?: number
 	purpose_type?: string | null
 	current_approver?: string | null
+	/** Pending: full name of whoever has to act now; null when nobody is set (then HR acts) */
+	waiting_for?: string | null
 	rejection_reason?: string | null
 	/** Claims: the part that settles the IOU, and the part paid to the employee */
 	amount_from_iou?: number
@@ -87,6 +120,10 @@ export interface IOUFilters {
 	category?: string
 	focus?: IOUFocus
 	search?: string
+	/** Application Date filter: an operator from DateFilter, with one or two ISO dates */
+	date_op?: string
+	date_from?: string
+	date_to?: string
 }
 
 export interface IOUExpenseItem {
@@ -113,6 +150,8 @@ export function getIOUDashboard(filters: IOUFilters = {}) {
 		stats: IOUStats
 		advance_types: IOUCategory[]
 		statuses: string[]
+		/** Missing setup that keeps approvals from reaching the approvers; HR and System Managers only */
+		setup_issues?: string[]
 	}>(`${METHOD}.get_iou_dashboard_data`, filters)
 }
 

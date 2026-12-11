@@ -1,5 +1,5 @@
 <template>
-	<PageHeader :crumbs="[LEAVES_CRUMB, { label: 'Leave Application' }]">
+	<PageHeader :crumbs="[{ label: 'Leave Application' }]">
 		<template #actions>
 			<Button
 				v-if="can('Leave Application').create"
@@ -77,7 +77,6 @@ import Pager from "@/components/Pager.vue"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { dateFilter, getGroupCounts, useDocList, type Filter, type ListState } from "@/data/list"
-import { LEAVES_CRUMB } from "@/data/leaves"
 import { can } from "@/data/permissions"
 import { formatDate, formatNumber } from "@/utils/format"
 

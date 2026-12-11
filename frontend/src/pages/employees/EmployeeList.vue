@@ -56,6 +56,21 @@
 		</Popover>
 	</FilterBar>
 
+	<div
+		v-if="selected.length && view !== 'kanban'"
+		class="mx-5 mb-2 flex flex-wrap items-center gap-2 rounded-4 bg-ch-subtle px-3 py-2 text-[13px]"
+	>
+		<span class="font-medium">{{ selected.length }} selected</span>
+		<Button
+			v-if="can('Employee').export"
+			size="sm"
+			icon-left="lucide-download"
+			label="Export"
+			@click="exportOpen = true"
+		/>
+		<Button size="sm" variant="ghost" label="Clear selection" class="ml-auto" @click="selected = []" />
+	</div>
+
 	<EmployeeKanban
 		v-if="view === 'kanban'"
 		v-model:group-by="kanbanGroup"
@@ -68,6 +83,8 @@
 
 	<DataTable
 		v-else-if="view === 'report'"
+		v-model:selected="selected"
+		selectable
 		:columns="reportTableColumns"
 		:rows="list.rows.value"
 		:loading="list.loading.value"
@@ -89,6 +106,8 @@
 
 	<DataTable
 		v-else
+		v-model:selected="selected"
+		selectable
 		:columns="columns"
 		:rows="list.rows.value"
 		:loading="list.loading.value"
@@ -132,6 +151,7 @@
 	/>
 
 	<EmployeeQuickView :employee="quickView" @close="quickView = null" />
+	<ExportDialog v-model:open="exportOpen" doctype="Employee" :names="selected" :filters="currentFilters" />
 </template>
 
 <script setup lang="ts">
@@ -148,6 +168,7 @@ import ViewSwitcher from "@/components/ViewSwitcher.vue"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import EmployeeKanban from "./EmployeeKanban.vue"
 import EmployeeQuickView from "@/components/EmployeeQuickView.vue"
+import ExportDialog from "@/components/ExportDialog.vue"
 import Pager from "@/components/Pager.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { useDocList, type Filter, type ListState } from "@/data/list"
@@ -277,6 +298,12 @@ watch(
 		if (now === "report" || before === "report") list.reload()
 	}
 )
+
+// Ticked rows; a new page, filter or view starts with none
+const selected = ref<string[]>([])
+watch([() => list.rows.value, view], () => (selected.value = []))
+// Frappe's Export Data dialog, opened from the ticked rows like Actions > Export in Desk
+const exportOpen = ref(false)
 
 // The employee whose quick view is open; a row click still opens the full profile
 const quickView = ref<string | null>(null)

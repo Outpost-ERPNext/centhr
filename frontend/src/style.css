@@ -82,3 +82,10 @@ body {
 	font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
 	font-feature-settings: "cv11";
 }
+
+/* List filter bars: the frappe-ui sm Select and Combobox use 14px text; match the 13px search box beside them */
+.filter-field button,
+.filter-field input {
+	font-size: 13px;
+	letter-spacing: normal;
+}

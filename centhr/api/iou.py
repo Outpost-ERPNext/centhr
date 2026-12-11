@@ -208,6 +208,9 @@ def get_iou_dashboard_data(
 	category: str | None = None,
 	search: str | None = None,
 	focus: str | None = None,
+	date_op: str | None = None,
+	date_from: str | None = None,
+	date_to: str | None = None,
 ) -> dict:
 	"""Fetches unified IOU and Employee Advance records with summary statistics and filter options."""
 	records = _fetch_all_records(employee, company)
@@ -218,7 +221,12 @@ def get_iou_dashboard_data(
 	available_statuses = sorted({r["status"] for r in records if r.get("status")})
 
 	search_term = (search or "").strip().lower()
-	matching = [r for r in records if _matches(r, advance_type, status, search_term)]
+	matching = [
+		r
+		for r in records
+		if _matches(r, advance_type, status, search_term)
+		and _in_date_range(r.get("posting_date"), date_op, date_from, date_to)
+	]
 
 	# The cards show totals for the current filters; the category and the focus are drill-downs
 	stats = _compute_stats(matching)
@@ -234,7 +242,24 @@ def get_iou_dashboard_data(
 		"stats": stats,
 		"advance_types": list(ADVANCE_TYPES),
 		"statuses": available_statuses,
+		"setup_issues": _setup_issues(),
 	}
+
+
+def _setup_issues() -> list[str]:
+	"""What stops the approvals from reaching the approvers. Shown to HR and System Managers only."""
+	if not {"HR Manager", "System Manager"} & set(frappe.get_roles()):
+		return []
+	from centhr.iou import settings
+
+	issues = []
+	if not settings.finance_1():
+		issues.append(_("The Finance 1 approver is not set in CentHr Settings (IOU tab)."))
+	if not settings.finance_2():
+		issues.append(_("The Finance 2 approver is not set in CentHr Settings (IOU tab)."))
+	if not frappe.db.exists("Employee", {"status": "Active", "user_id": ["is", "set"]}):
+		issues.append(_("No active employee has a user account, so no line manager can approve as HOD."))
+	return issues
 
 
 @frappe.whitelist()
@@ -263,6 +288,9 @@ def export_iou_records(
 	category: str | None = None,
 	search: str | None = None,
 	focus: str | None = None,
+	date_op: str | None = None,
+	date_from: str | None = None,
+	date_to: str | None = None,
 	names: list[str] | str | None = None,
 ):
 	"""Exports the filtered or selected IOU dashboard rows as an Excel spreadsheet."""
@@ -275,6 +303,9 @@ def export_iou_records(
 		category=category,
 		search=search,
 		focus=focus,
+		date_op=date_op,
+		date_from=date_from,
+		date_to=date_to,
 	)["records"]
 
 	names = frappe.parse_json(names) if isinstance(names, str) else names
@@ -296,6 +327,24 @@ def export_iou_records(
 def _approver_display(approver: dict) -> str:
 	name = approver.get("name") or approver.get("user")
 	return f"{name} ({approver['status']})" if name else approver["status"]
+
+
+def _in_date_range(posting_date: str | None, op: str | None, date_from: str | None, date_to: str | None) -> bool:
+	"""Applies the dashboard's Application Date filter; ISO date strings compare in date order."""
+	if not op or not date_from:
+		return True
+	if not posting_date:
+		return False
+	date_from = str(getdate(date_from))
+	if op == "between":
+		return date_from <= posting_date and (not date_to or posting_date <= str(getdate(date_to)))
+	if op == "=":
+		return posting_date == date_from
+	if op == "<=":
+		return posting_date <= date_from
+	if op == ">=":
+		return posting_date >= date_from
+	return True
 
 
 def _matches(row: dict, advance_type: str | None, status: str | None, search_term: str) -> bool:
@@ -323,6 +372,14 @@ def _matches(row: dict, advance_type: str | None, status: str | None, search_ter
 
 def _fetch_all_records(employee: str | None = None, company: str | None = None) -> list[dict]:
 	"""Retrieves and normalizes records from both IOU and Loans and Employee Advance."""
+	frappe.flags.iou_approver_cache = {}
+	try:
+		return _fetch_records(employee, company)
+	finally:
+		frappe.flags.iou_approver_cache = None
+
+
+def _fetch_records(employee: str | None, company: str | None) -> list[dict]:
 	records: list[dict] = []
 	# IOU records that link to an advance, so the advance row can show its IOU
 	iou_by_advance: dict[str, str] = {}
@@ -345,6 +402,8 @@ def _fetch_all_records(employee: str | None = None, company: str | None = None) 
 		fields = [*ADVANCE_FIELDS, *(f for f in OPTIONAL_ADVANCE_FIELDS if meta.has_field(f))]
 
 		advances = frappe.get_list(ADVANCE_DOCTYPE, fields=fields, filters=filters, limit_page_length=0)
+		for row in advances:
+			_resolve_approver(row, ADVANCE_DOCTYPE)
 		approvals, user_names = _get_workflow_approvals(advances)
 
 		# Every advance is its own row, also when an IOU record links to it
@@ -361,12 +420,29 @@ def _fetch_all_records(employee: str | None = None, company: str | None = None) 
 			filters={**filters, "docstatus": ["<", 2]},
 			limit_page_length=0,
 		)
+		for row in claims:
+			_resolve_approver(row, CLAIM_DOCTYPE)
 		linked = _claim_advances([row["name"] for row in claims])
 		claim_users = _user_names(claims)
 		records.extend(_normalize_expense_claim(row, linked.get(row["name"]), claim_users) for row in claims)
 
 	records.sort(key=lambda r: (r["posting_date"] or "", str(r.get("creation") or "")), reverse=True)
 	return records
+
+
+def _resolve_approver(row: dict, doctype: str):
+	"""A migrated document has no stored approver: show and check the one found now (routing.can_act)."""
+	if row.get("docstatus") != 0 or row.get("current_approver") or "workflow_state" not in row:
+		return
+	approver, proxy = routing.resolved_approver(frappe._dict(row, doctype=doctype))
+	row["current_approver"] = approver
+	row["proxy_approver"] = proxy
+
+
+def _waiting_for(row: dict, user_names: dict[str, str]) -> str | None:
+	"""Who has to act on a pending document; None when nobody is set (then HR acts)."""
+	user = row.get("current_approver")
+	return (user_names.get(user) or frappe.db.get_value("User", user, "full_name") or user) if user else None
 
 
 def _normalize_iou_record(row: dict, today) -> dict:
@@ -494,6 +570,7 @@ def _normalize_employee_advance(
 		"repay_from_salary": row.get("repay_unclaimed_amount_from_salary", 0),
 		"purpose_type": row.get("purpose_type"),
 		"current_approver": row.get("current_approver"),
+		"waiting_for": _waiting_for(row, user_names),
 		"rejection_reason": row.get("rejection_reason"),
 		"actions": iou_actions.available_actions(frappe._dict(row, doctype=ADVANCE_DOCTYPE)),
 		"creation": row.get("creation"),
@@ -538,6 +615,7 @@ def _normalize_expense_claim(row: dict, advance: dict | None, user_names: dict[s
 		"linked_iou": row.get("iou_and_loans"),
 		"approvers": _claim_approvers(row, user_names),
 		"current_approver": row.get("current_approver"),
+		"waiting_for": _waiting_for(row, user_names),
 		"rejection_reason": row.get("rejection_reason"),
 		"actions": iou_actions.available_actions(frappe._dict(row, doctype=CLAIM_DOCTYPE)),
 		"creation": row.get("creation"),

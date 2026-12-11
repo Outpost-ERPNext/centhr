@@ -30,8 +30,8 @@ def available_actions(doc, user: str | None = None) -> list[str]:
 		return []
 	stage = routing.stage_of(doc)
 	if stage == routing.FINANCE_2:
-		# SOP: Finance 2 neither rejects nor modifies; it pays (and must not be the Finance 1 approver)
-		return [] if doc.get("finance_1_approved_by") == user else [PAY]
+		# Finance 2 pays or rejects, but does not modify (and must not be the Finance 1 approver)
+		return [] if doc.get("finance_1_approved_by") == user else [PAY, REJECT]
 	return [APPROVE, REJECT, MODIFY]
 
 
@@ -46,12 +46,14 @@ def can_pay_claim(doc, user: str) -> bool:
 
 def approve(doctype: str, name: str):
 	doc = get_document(doctype, name)
+	routing.refresh_approver(doc)
 	require(doc, APPROVE)
 	apply_workflow(doc, APPROVE)
 
 
 def reject(doctype: str, name: str, reason: str):
 	doc = get_document(doctype, name)
+	routing.refresh_approver(doc)
 	require(doc, REJECT)
 	if not (reason or "").strip():
 		frappe.throw(_("Enter the reason for rejection."), title=_("Reason Required"))
@@ -62,6 +64,7 @@ def reject(doctype: str, name: str, reason: str):
 def modify(doctype: str, name: str, advance_amount: float | None = None, expenses: str | list | None = None):
 	"""The approver changes the IOU amount, or the claim type and amount of claim rows."""
 	doc = get_document(doctype, name)
+	routing.refresh_approver(doc)
 	require(doc, MODIFY)
 	acted_as = routing.acted_as(doc, frappe.session.user, routing.stage_of(doc))
 

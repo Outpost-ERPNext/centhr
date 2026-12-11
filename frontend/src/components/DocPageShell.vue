@@ -120,7 +120,8 @@ import DocActions from "./DocActions.vue"
 import DocDetail from "./DocDetail.vue"
 import DocForm, { type FormButton } from "./DocForm.vue"
 import StatusBadge from "./StatusBadge.vue"
-import { getLayout, NO_VALUE_TYPES, type LayoutTab } from "@/data/meta"
+import { getLayout, type LayoutTab } from "@/data/meta"
+import { tabHasContent } from "./widgets"
 import type { useDocPage } from "@/data/useDocPage"
 import { docstatusLabel } from "@/utils/status"
 import { listRouteFor } from "@/utils/routes"
@@ -167,11 +168,7 @@ const crumbs = computed(() => [
 
 const viewTabs = computed(() => {
 	const tabs: { name: string; label: string; layout?: LayoutTab }[] = getLayout(props.doctype)
-		.filter((tab) =>
-			tab.sections.some((s) =>
-				s.columns.some((c) => c.some((f) => !f.hidden && !NO_VALUE_TYPES.includes(f.fieldtype)))
-			)
-		)
+		.filter((tab) => tabHasContent(props.doctype, tab))
 		.map((tab) => ({ name: tab.name, label: tab.label, layout: tab }))
 	for (const extra of props.extraTabs || []) {
 		const index = extra.after ? tabs.findIndex((t) => t.name === extra.after) : -1

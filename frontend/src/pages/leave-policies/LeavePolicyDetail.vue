@@ -6,6 +6,7 @@
 		:title="page.doc.value.title || page.doc.value.name"
 		:subtitle="subtitle"
 		:hidden-fields="['amended_from']"
+		:link-filters="linkFilters"
 	>
 		<template #avatar>
 			<span
@@ -54,12 +55,20 @@ import DocPageShell from "@/components/DocPageShell.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import SummaryCard from "@/components/SummaryCard.vue"
 import { getCount } from "@/data/list"
+import { useReadableFields } from "@/data/permissions"
 import { useDocPage } from "@/data/useDocPage"
 import { formatNumber } from "@/utils/format"
 import { docstatusLabel } from "@/utils/status"
 
 const props = defineProps<{ name: string | null }>()
 const assignments = ref(0)
+const leaveTypeFields = useReadableFields("Leave Type")
+
+// A company's policy holds that company's leave types and those with no company
+const linkFilters = {
+	"leave_policy_details.leave_type": (doc: Record<string, any>) =>
+		doc.company && leaveTypeFields.readable("company") ? { company: ["in", [doc.company, ""]] } : undefined,
+}
 
 const page = useDocPage("Leave Policy", props.name, {
 	onLoaded: async (doc) => {

@@ -11,7 +11,7 @@ class LeaveTypeMigrator(Migrator):
 	list_fields = ("leave_type_name", "max_leaves_allowed", "is_lwp", "is_carry_forward", "is_earned_leave")
 	duplicate_fields = ("leave_type_name",)
 	title_field = "leave_type_name"
-	# Leave Type has no company field
+	# Company is optional on Leave Type (empty means every company), so every Leave Type is fetched
 	filter_by_company = False
 
 

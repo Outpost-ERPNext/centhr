@@ -12,7 +12,7 @@ def has_app_permission():
 	return bool(frappe.db.exists("Employee", {"user_id": frappe.session.user, "status": "Active"}))
 
 
-PTYPES = ("read", "write", "create", "submit", "cancel", "delete")
+PTYPES = ("read", "write", "create", "submit", "cancel", "delete", "export")
 
 
 @frappe.whitelist()

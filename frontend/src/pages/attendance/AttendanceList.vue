@@ -15,13 +15,6 @@
 				class="hidden sm:inline-flex"
 				@click="openMark([])"
 			/>
-			<Button
-				v-if="can('Attendance').create"
-				variant="solid"
-				icon-left="lucide-plus"
-				label="New"
-				:route="{ name: 'AttendanceNew', query: list.state.filters.employee ? { employee: list.state.filters.employee } : {} }"
-			/>
 		</template>
 	</PageHeader>
 
@@ -35,7 +28,7 @@
 		/>
 	</div>
 
-	<AttendanceCards v-if="view === 'records'" class="mx-5 mt-3" :cards="cards" />
+	<AttendanceCards v-if="view === 'records'" class="mx-5 mt-3" :cards="cards" compact />
 
 	<template v-if="view === 'records'">
 		<FilterBar

@@ -4,9 +4,12 @@
 			<div v-if="section.fields.length">
 				<h3 v-if="section.label" class="mb-3 text-[13px] font-medium text-ch-ink-2">{{ section.label }}</h3>
 				<div class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
+					<template v-for="field in section.fields" :key="field.fieldname">
+					<div v-if="widgetFor(doctype, field)" class="col-span-full min-w-0">
+						<component :is="widgetFor(doctype, field)" :doc="doc" />
+					</div>
 					<div
-						v-for="field in section.fields"
-						:key="field.fieldname"
+						v-else
 						class="flex min-w-0 flex-col gap-0.5 rounded-3 bg-ch-subtle px-3 py-2"
 						:class="field.fieldtype === 'Table' || TEXT_TYPES.includes(field.fieldtype) ? 'col-span-full' : ''"
 					>
@@ -60,6 +63,7 @@
 							{{ display(field) || "—" }}
 						</span>
 					</div>
+					</template>
 				</div>
 			</div>
 		</template>
@@ -73,6 +77,7 @@ import { stripHtml } from "@/data/api"
 import { evaluateDependsOn } from "@/utils/dependsOn"
 import { displayValue } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
+import { widgetFor } from "./widgets"
 
 const TEXT_TYPES = ["Small Text", "Text", "Long Text", "Text Editor"]
 
@@ -91,9 +96,11 @@ const sections = computed(() =>
 		.map((s) => ({
 			label: s.label,
 			fields: s.columns.flat().filter((f) => {
-				if (NO_VALUE_TYPES.includes(f.fieldtype) || f.hidden || f.fieldname === "naming_series") return false
+				if (f.hidden || f.fieldname === "naming_series") return false
+				if (NO_VALUE_TYPES.includes(f.fieldtype) && !widgetFor(props.doctype, f)) return false
 				if (props.hiddenFields?.includes(f.fieldname)) return false
 				if (!evaluateDependsOn(f.depends_on, props.doc)) return false
+				if (widgetFor(props.doctype, f)) return true
 				const value = props.doc[f.fieldname]
 				if (props.showEmpty) return true
 				if (f.fieldtype === "Check") return true

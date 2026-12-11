@@ -46,6 +46,7 @@ def setup_employee_advance_approval():
 	create_custom_fields(CUSTOM_FIELDS, update=True)
 	add_finance_permissions()
 	create_approval_workflow()
+	add_finance_2_reject()
 
 
 def add_finance_permissions():
@@ -59,7 +60,7 @@ def add_finance_permissions():
 
 def create_approval_workflow():
 	"""Each step is taken by the approver stored on the advance (centhr.iou.routing) or their proxy.
-	Finance 2's approval is the payment (centhr.iou.advance.pay_advance), so it has no Reject."""
+	Finance 2's approval is the payment (centhr.iou.advance.pay_advance); Finance 2 can also reject."""
 	from centhr.iou.setup import steps
 
 	create_workflow(
@@ -76,9 +77,24 @@ def create_approval_workflow():
 		transitions=[
 			*steps(STATE_OPEN, STATE_HOD),
 			*steps(STATE_HOD, STATE_FINANCE_1),
-			*steps(STATE_FINANCE_1, STATE_APPROVED, can_reject=False),
+			*steps(STATE_FINANCE_1, STATE_APPROVED),
 		],
 	)
+
+
+def add_finance_2_reject():
+	"""Sites whose workflow was made when Finance 2 could only pay get Finance 2's Reject step."""
+	from centhr.iou.setup import steps
+
+	if not frappe.db.exists("Workflow", WORKFLOW):
+		return
+	workflow = frappe.get_doc("Workflow", WORKFLOW)
+	if any(t.state == STATE_FINANCE_1 and t.action == "Reject" for t in workflow.transitions):
+		return
+	for transition in steps(STATE_FINANCE_1, STATE_APPROVED):
+		if transition["action"] == "Reject":
+			workflow.append("transitions", transition)
+	workflow.save(ignore_permissions=True)
 
 
 def rebuild_approval_workflow():
