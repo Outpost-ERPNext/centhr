@@ -21,7 +21,9 @@
   "peer_mapping_section",
   "grade_levels",
   "channel_section",
-  "pms__channel"
+  "pms__channel",
+  "notifications_section",
+  "send_notifications"
  ],
  "fields": [
   {
@@ -63,7 +65,7 @@
   },
   {
    "default": "0",
-   "description": "Day of the following month after which a month's KPI Templates can no longer be changed. 0 never freezes them. System Managers can always change them.",
+   "description": "Day of the following month after which a month's KPI Templates can no longer be changed. 0 never freezes them. Super HR can always change them.",
    "fieldname": "kpi_freeze_day",
    "fieldtype": "Int",
    "label": "KPI Freeze Day",
@@ -126,10 +128,22 @@
    "fieldtype": "Table",
    "label": "PMS Channel Details",
    "options": "PMS Channel"
+  },
+  {
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Notifications"
+  },
+  {
+   "default": "1",
+   "description": "Tell employees, line managers and HR of this company about their KPIs and reviews, in CentHR and by email.",
+   "fieldname": "send_notifications",
+   "fieldtype": "Check",
+   "label": "Send PMS Notifications"
   }
  ],
  "links": [],
- "modified": "2026-11-16 10:00:00.000000",
+ "modified": "2026-12-15 13:30:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "PMS Settings",

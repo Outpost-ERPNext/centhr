@@ -112,6 +112,7 @@ after_install = [
 	"centhr.customization.employee_advance_workflow.setup_employee_advance_approval",
 	"centhr.iou.setup.setup_iou",
 	"centhr.customization.holiday_list.create_custom_fields",
+	"centhr.pms.company_access.create_super_hr_role",
 ]
 after_migrate = [
 	"centhr.customization.employee.create_custom_fields",
@@ -128,6 +129,7 @@ after_migrate = [
 	"centhr.iou.setup.setup_iou",
 	"centhr.customization.holiday_list.create_custom_fields",
 	"centhr.api.migrate.registry.ensure_standard_rows",
+	"centhr.pms.company_access.create_super_hr_role",
 ]
 
 # Uninstallation
@@ -213,6 +215,7 @@ doc_events = {
 			"centhr.api.holiday_list.sync_leave_period",
 		],
 	},
+	"User": {"on_update": "centhr.pms.company_access.on_user_update"},
 	"Employee": {
 		"validate": [
 			"centhr.customization.employee.validate_cross_company",
@@ -223,6 +226,7 @@ doc_events = {
 		"after_insert": "centhr.api.post.employee.enqueue_employee_sync",
 		"on_update": [
 			"centhr.role_management.cross_company_role.sync_cross_company_permissions",
+			"centhr.pms.company_access.on_employee_update",
 			"centhr.api.employee_salary.sync_salary_structure_assignment",
 			"centhr.api.update.employee.enqueue_employee_update",
 		],
@@ -409,6 +413,7 @@ scheduler_events = {
 		"centhr.iou.scheduler.send_due_reminders",
 		"centhr.iou.scheduler.schedule_salary_recovery",
 		"centhr.pms.kpi.copy_templates_to_current_month",
+		"centhr.pms.reminders.send_todays_notices",
 		"centhr.pms.peers.refresh_all_companies",
 		"centhr.payroll_dashboard.auto_attendance.mark_current_cycles",
 	],
@@ -417,9 +422,25 @@ scheduler_events = {
 	],
 }
 
+# HR sees these for their own companies only, Super HR for all of them
+PMS_COMPANY_DOCTYPES = (
+	"PMS Settings",
+	"PMS Employee Relationship",
+	"PMS 360 Degree",
+	"PMS Questionnaire",
+	"PMS Form Allocation",
+	"PMS Question Form",
+	"PMS Score Sheet",
+)
+
 permission_query_conditions = {
 	"KPI Template": "centhr.pms.permissions.get_permission_query_conditions",
 	"KPI Result": "centhr.pms.permissions.get_permission_query_conditions",
+	"Employee": "centhr.pms.company_access.get_employee_conditions",
+	"PMS Question": "centhr.pms.company_access.get_question_conditions",
+	**{
+		doctype: "centhr.pms.company_access.get_company_conditions" for doctype in PMS_COMPANY_DOCTYPES
+	},
 	# Confidential salary structures (Payroll Structure Rule)
 	"Salary Slip": "centhr.payroll_dashboard.confidential.get_structure_conditions",
 	"Salary Structure Assignment": "centhr.payroll_dashboard.confidential.get_assignment_conditions",
@@ -429,6 +450,9 @@ permission_query_conditions = {
 has_permission = {
 	"KPI Template": "centhr.pms.permissions.has_permission",
 	"KPI Result": "centhr.pms.permissions.has_permission",
+	"Employee": "centhr.pms.company_access.has_employee_permission",
+	"PMS Question": "centhr.pms.company_access.has_question_permission",
+	**{doctype: "centhr.pms.company_access.has_company_permission" for doctype in PMS_COMPANY_DOCTYPES},
 	"Salary Slip": "centhr.payroll_dashboard.confidential.has_structure_permission",
 	"Salary Structure Assignment": "centhr.payroll_dashboard.confidential.has_structure_permission",
 	"Payroll Entry": "centhr.payroll_dashboard.confidential.has_entry_permission",

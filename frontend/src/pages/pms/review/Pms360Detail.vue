@@ -12,7 +12,7 @@
 		<template v-if="page.editing.value" #before-form>
 			<p class="text-[13px] text-ch-ink-3">
 				List the departments reviewed this quarter. Each line manager's review and each peer's review counts with the weight you give
-				it, for example 60 and 40. Only employees of these departments get a questionnaire.
+				it. The two add up to 100, for example 60 and 40. Only employees of these departments get a questionnaire.
 			</p>
 		</template>
 	</DocPageShell>

@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
-from centhr.pms import kpi
+from centhr.pms import kpi, notifications
 
 
 class KPITemplate(Document):
@@ -29,6 +29,13 @@ class KPITemplate(Document):
 				),
 				title=_("Weight Limit Exceeded"),
 			)
+
+	def on_update(self):
+		notifications.kpi_template_saved(self)
+
+	def before_submit(self):
+		if not frappe.flags.centhr_migration:
+			kpi.validate_complete(self.items)
 
 	@property
 	def remaining_weight(self) -> float:

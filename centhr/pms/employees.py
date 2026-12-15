@@ -13,7 +13,7 @@ def get_employees(
 	designation: str | None = None,
 	employee: str | None = None,
 ) -> list:
-	"""HR sees every employee of the companies their user permissions allow; everyone else sees
+	"""HR sees every employee of their companies (the hooks in company_access); everyone else sees
 	their direct reports."""
 	chosen = {"company": company, "department": department, "designation": designation, "name": employee}
 	filters = {"status": "Active", **{field: value for field, value in chosen.items() if value}}

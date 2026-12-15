@@ -13,7 +13,7 @@
 				<LinkField v-model="form.designation" doctype="Designation" label="Designation" :filters="{ disabled: 0 }" size="md" />
 			</div>
 			<ChildTable v-if="metaReady" v-model="form.items" :field="ITEMS_FIELD" required />
-			<p class="tabular-nums" :class="totalWeight > 100 ? 'text-ch-red-ink' : 'text-ch-ink-3'">
+			<p class="tabular-nums" :class="totalWeight !== 100 ? 'text-ch-red-ink' : 'text-ch-ink-3'">
 				Total weight {{ totalWeight }} of 100
 			</p>
 		</div>
@@ -67,9 +67,9 @@ watch(
 )
 
 const totalWeight = computed(() => form.items.reduce((sum, row) => sum + (Number(row.weight) || 0), 0))
-const complete = (row: Record<string, any>) => row.kpi && row.uom && row.weight && row.target !== undefined && row.target !== null && row.target !== ""
+const complete = (row: Record<string, any>) => row.kpi && row.uom && row.weight && row.target > 0
 const canCreate = computed(
-	() => !!form.fiscal_year && !!form.department && form.items.length > 0 && form.items.every(complete) && totalWeight.value <= 100
+	() => !!form.fiscal_year && !!form.department && form.items.length > 0 && form.items.every(complete) && totalWeight.value === 100
 )
 
 async function create() {

@@ -55,7 +55,7 @@ export function newDoc(doctype: string, values: Record<string, any> = {}) {
 	return Object.assign(doc, values)
 }
 
-function resolveDefault(value: string | undefined, fieldtype: string) {
+export function resolveDefault(value: string | undefined, fieldtype: string) {
 	if (value === undefined || value === null || value === "") return undefined
 	const lower = String(value).toLowerCase()
 	if (lower === "today") return today()

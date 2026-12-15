@@ -73,7 +73,7 @@ const router = useRouter()
 
 const list = useDocList({
 	doctype: "PMS Question",
-	fields: ["name", "question", "question_head", "is_a_general_question", "department", "designation"],
+	fields: ["name", "question", "question_head", "is_a_general_question", "company", "department", "designation"],
 	searchFields: ["question", "name"],
 	defaultSort: { field: "creation", order: "desc" },
 	buildFilters: (state) => {
@@ -90,6 +90,7 @@ const hasFilters = computed(() => !!list.state.search || Object.values(list.stat
 const columns: Column[] = [
 	{ key: "question", label: "Question", width: "minmax(280px,3fr)" },
 	{ key: "is_a_general_question", label: "Asked for", width: "minmax(200px,1.6fr)" },
+	{ key: "company", label: "Company", width: "160px", hideOnMobile: true, format: (v) => v || "All companies" },
 	{ key: "question_head", label: "Head", width: "110px", hideOnMobile: true },
 ]
 </script>

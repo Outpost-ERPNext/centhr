@@ -124,6 +124,19 @@ class TestReviewCycle(IntegrationTestCase):
 			[{"rating": r} for r in ratings],
 		)
 
+	def test_weights_sent_as_text_are_numbers_and_add_up_to_100(self):
+		"""A form sends the defaults nobody touched as text."""
+		department = make_department(self.company, "_Test PMS Weights")
+
+		def setup(line_manager, peers):
+			row = {"department": department, "superior_weight": line_manager, "peers_weight": peers}
+			period = {"company": self.company, "fiscal_year": self.fiscal_year, "quarter": "Q3"}
+			return frappe.get_doc({"doctype": "PMS 360 Degree", **period, "departments": [row]}).insert()
+
+		with self.assertRaises(frappe.ValidationError):
+			setup("60", "60")
+		setup("60", "40")
+
 	# Create PMS Form
 
 	def test_only_employees_with_a_kpi_result_get_a_questionnaire(self):

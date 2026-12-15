@@ -30,7 +30,8 @@
    "in_standard_filter": 1,
    "label": "Fiscal Year",
    "options": "Fiscal Year",
-   "reqd": 1
+   "reqd": 1,
+   "read_only": 1
   },
   {
    "fieldname": "month",
@@ -39,7 +40,8 @@
    "in_standard_filter": 1,
    "label": "Month",
    "options": "Jan\nFeb\nMar\nApr\nMay\nJun\nJul\nAug\nSep\nOct\nNov\nDec",
-   "reqd": 1
+   "reqd": 1,
+   "read_only": 1
   },
   {
    "fieldname": "employee",
@@ -50,7 +52,8 @@
    "label": "Employee",
    "options": "Employee",
    "reqd": 1,
-   "search_index": 1
+   "search_index": 1,
+   "read_only": 1
   },
   {
    "fetch_from": "employee.employee_name",
@@ -143,7 +146,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-16 12:00:00.000000",
+ "modified": "2026-12-15 13:30:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "KPI Result",

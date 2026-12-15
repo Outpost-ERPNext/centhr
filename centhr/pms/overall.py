@@ -32,7 +32,9 @@ class OverallScores:
 		self.settings = {}
 
 	def get_rows(self) -> list[dict]:
-		staff = employees.get_employees(*self.scope)
+		return self.get_rows_of(employees.get_employees(*self.scope))
+
+	def get_rows_of(self, staff: list) -> list[dict]:
 		names = [employee.name for employee in staff]
 		kpi_scores = self.get_kpi_scores(names)
 		reviews = get_review_scores(names, self.fiscal_year, self.quarter)
@@ -81,6 +83,13 @@ class OverallScores:
 			exists = frappe.db.exists("PMS Settings", company)
 			self.settings[company] = frappe.get_cached_doc("PMS Settings", company) if exists else None
 		return self.settings[company]
+
+
+def get_score_of(employee: str, fiscal_year: str, quarter: str) -> dict | None:
+	"""One employee's row, whoever is logged in: the reviewer who completes the quarter may not see it."""
+	staff = frappe.get_all("Employee", filters={"name": employee}, fields=["name", "employee_name", "company"])
+	rows = OverallScores(fiscal_year, quarter).get_rows_of(staff)
+	return rows[0] if rows else None
 
 
 def get_review_scores(names: list[str], fiscal_year: str, quarter: str) -> dict[str, dict]:

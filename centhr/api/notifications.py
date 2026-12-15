@@ -68,7 +68,7 @@ def get_notifications(
 	rows = frappe.get_list(
 		"Notification Log",
 		filters=filters,
-		fields=["name", "type", "subject", "document_type", "document_name", "from_user", "read", "creation"],
+		fields=["name", "type", "subject", "document_type", "document_name", "from_user", "read", "creation", "link"],
 		order_by="creation desc",
 		start=int(start),
 		limit=int(limit),

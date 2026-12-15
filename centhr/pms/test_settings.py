@@ -65,5 +65,7 @@ class TestScoreBand(IntegrationTestCase):
 
 		self.assertEqual(find_band_row(50, rows).remark, "Poor")
 		self.assertEqual(find_band_row(51, rows).remark, "Good")
-		# 50.5 is in neither range
-		self.assertIsNone(find_band_row(50.5, rows))
+		# Between two ranges, a score has not reached the higher one
+		self.assertEqual(find_band_row(50.5, rows).remark, "Poor")
+		self.assertIsNone(find_band_row(100.5, rows))
+		self.assertIsNone(find_band_row(-1, rows))

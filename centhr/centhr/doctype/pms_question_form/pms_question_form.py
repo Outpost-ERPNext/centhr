@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import flt, today
 
 from centhr.centhr.doctype.pms_360_degree.pms_360_degree import get_department_review
+from centhr.pms import notifications, score_sheet
 from centhr.pms.scoring import MAX_RATING, average_rating, rating_score
 
 ALLOCATION = "PMS Form Allocation"
@@ -102,6 +103,11 @@ class PMSQuestionForm(Document):
 
 	def on_submit(self):
 		self.set_allocation_status("Completed", self.review_date)
+		if not frappe.flags.centhr_migration:
+			notifications.review_submitted(self)
+
+	def before_cancel(self):
+		score_sheet.check_not_used(self.reviewee, self.fiscal_year, self.quarter)
 
 	def on_cancel(self):
 		self.set_allocation_status("Pending", None)

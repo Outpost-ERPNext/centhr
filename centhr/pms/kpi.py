@@ -4,9 +4,10 @@ from datetime import date
 
 import frappe
 from frappe import _
-from frappe.utils import add_months, getdate, today
+from frappe.utils import add_months, flt, getdate, today
 
 from centhr.centhr.doctype.pms_settings.pms_settings import get_settings
+from centhr.pms import company_access
 from centhr.pms.period import MONTHS, KpiMonth
 
 TEMPLATE = "KPI Template"
@@ -45,6 +46,7 @@ class DepartmentTemplates:
 		self.items = items
 
 	def create(self) -> dict:
+		validate_complete(self.items)
 		employees = self.get_employees()
 		if not employees:
 			frappe.throw(
@@ -101,7 +103,10 @@ class MonthlyCopy:
 	def copy(self, template: str) -> str:
 		source = frappe.get_doc(TEMPLATE, template)
 		items = [{field: row.get(field) for field in (*ITEM_FIELDS, "notes")} for row in source.items]
-		return make_template(self.month, source.employee, items).insert(ignore_permissions=True).name
+		template = make_template(self.month, source.employee, items)
+		# Last month's KPIs again: the reminders tell who still has to submit them
+		template.flags.quiet = True
+		return template.insert(ignore_permissions=True).name
 
 
 def copy_templates_to_current_month() -> None:
@@ -204,9 +209,26 @@ def validate_one_per_month(doc) -> None:
 		)
 
 
+def validate_complete(items: list) -> None:
+	"""What a month's KPIs need before they are used: a target to measure against, and weights of
+	exactly 100, so that meeting every target scores 100. A draft may still be short of it."""
+	for number, row in enumerate(items, start=1):
+		if flt(row.get("target")) <= 0:
+			frappe.throw(
+				_("Row {0}: the target of {1} must be more than 0.").format(number, frappe.bold(row.get("kpi"))),
+				title=_("Target Missing"),
+			)
+	total = sum(flt(row.get("weight")) for row in items)
+	if total != 100:
+		frappe.throw(
+			_("The weights of the KPIs must add up to 100. They add up to {0}.").format(flt(total, 2)),
+			title=_("Weights Incomplete"),
+		)
+
+
 def check_not_frozen(doc) -> None:
 	"""A month's templates are final after the company's KPI Freeze Day of the following month."""
-	if frappe.flags.centhr_migration or "System Manager" in frappe.get_roles():
+	if frappe.flags.centhr_migration or company_access.get_companies() is None:
 		return
 	freeze_day = get_settings(doc.company).kpi_freeze_day
 	if not freeze_day:
@@ -216,7 +238,7 @@ def check_not_frozen(doc) -> None:
 	freeze_date = month.freeze_date(freeze_day)
 	if getdate(today()) > freeze_date:
 		frappe.throw(
-			_("KPI Templates for {0} are frozen since {1}. Ask a System Manager to change this one.").format(
+			_("KPI Templates for {0} are frozen since {1}. Ask Super HR to change this one.").format(
 				month.label, frappe.format(freeze_date, "Date")
 			),
 			title=_("Frozen"),

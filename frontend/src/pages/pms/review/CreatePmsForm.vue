@@ -76,6 +76,7 @@
 				{{ outcome.created.length }} new questionnaires, {{ outcome.updated.length }} open ones updated, {{ outcome.skipped.length }} employees
 				skipped.
 			</p>
+			<Button v-if="outcome.skipped.length" class="mt-2" icon-left="lucide-mail" label="Send me this list" :loading="sending" @click="sendSkipped" />
 			<table v-if="outcome.skipped.length" class="mt-3 w-full text-left">
 				<thead class="text-ch-ink-3">
 					<tr>
@@ -102,12 +103,13 @@ import FilterLink from "@/components/FilterLink.vue"
 import LinkField from "@/components/fields/LinkField.vue"
 import QuarterScopeBar from "./QuarterScopeBar.vue"
 import { getList } from "@/data/list"
-import { createQuestionnaires, type BuildOutcome, type FormQuestion, type QuarterScope } from "@/data/pmsReview"
+import { createQuestionnaires, sendMeSkippedEmployees, type BuildOutcome, type FormQuestion, type QuarterScope } from "@/data/pmsReview"
 
 interface BankQuestion {
 	name: string
 	question: string
 	is_a_general_question: 0 | 1
+	company: string | null
 	department: string | null
 	designation: string | null
 }
@@ -136,7 +138,7 @@ const busy = ref<"preview" | "create" | null>(null)
 
 getList<BankQuestion>({
 	doctype: "PMS Question",
-	fields: ["name", "question", "is_a_general_question", "department", "designation"],
+	fields: ["name", "question", "is_a_general_question", "company", "department", "designation"],
 	order_by: "is_a_general_question desc, creation asc",
 	limit: 0,
 }).then((rows) => (bank.value = rows))
@@ -147,6 +149,7 @@ const shownBank = computed(() => {
 	return bank.value.filter(
 		(q) =>
 			(!text || q.question.toLowerCase().includes(text)) &&
+			(!q.company || !scope.value.company || q.company === scope.value.company) &&
 			(q.is_a_general_question ||
 				((!scope.value.department || !q.department || q.department === scope.value.department) &&
 					(!designation.value || !q.designation || q.designation === designation.value)))
@@ -177,6 +180,18 @@ function confirmCreate() {
 		confirmLabel: "Create",
 		onConfirm: () => run(false),
 	})
+}
+
+const sending = ref(false)
+async function sendSkipped() {
+	sending.value = true
+	try {
+		const sent = await sendMeSkippedEmployees(scope.value, outcome.value!.skipped)
+		if (sent) toast.success("Sent to your notifications")
+		else toast.info("PMS notices are off for this company")
+	} finally {
+		sending.value = false
+	}
 }
 
 async function run(preview: boolean) {

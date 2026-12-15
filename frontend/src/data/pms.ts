@@ -179,6 +179,14 @@ export function runPeerMapping(company: string) {
 	return api<PeerMappingStats>(`${METHOD}.run_peer_mapping`, { company })
 }
 
+/** The peers a mapping run would pick for an employee who has none. */
+export const suggestPeers = (employee: string) =>
+	api<{ employee: string; employee_name: string; designation: string | null }[]>(`${METHOD}.suggest_peers`, { employee }, { silent: true }).catch(() => [])
+
+/** Returns how many people the notice went to. */
+export const sendNotice = (company: string, notice: string, fiscalYear: string, quarter: string) =>
+	api<number>(`${METHOD}.send_notice`, { company, notice, fiscal_year: fiscalYear || undefined, quarter })
+
 export function setPeerMappingLock(employee: string, locked: boolean) {
 	return api<boolean>(`${METHOD}.set_peer_mapping_lock`, { employee, locked: locked ? 1 : 0 })
 }

@@ -22,6 +22,7 @@ class PMSScoreSheet(Document):
 	def validate(self):
 		self.set_employee_details()
 		self.validate_one_per_quarter()
+		self.validate_normalized_score()
 		# A sheet migrated from the CentHR site keeps the increment that was decided there
 		if not frappe.flags.centhr_migration:
 			self.calculate()
@@ -47,6 +48,10 @@ class PMSScoreSheet(Document):
 				),
 				title=_("Already Exists"),
 			)
+
+	def validate_normalized_score(self):
+		if self.check_normalized_score and not 0 <= flt(self.normalized_score) <= 100:
+			frappe.throw(_("The normalized score must be between 0 and 100."))
 
 	def calculate(self):
 		"""The increment band the final score falls in, and the CTC it gives."""

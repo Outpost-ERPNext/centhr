@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 
 from centhr.centhr.doctype.pms_360_degree.pms_360_degree import get_department_review
+from centhr.pms import notifications
 from centhr.pms.period import QUARTERS
 
 QUESTIONNAIRE = "PMS Questionnaire"
@@ -245,6 +246,7 @@ def allocate(questionnaire, reviewer: str, relationship: str) -> str:
 	allocation.flags.ignore_permissions = True
 	allocation.insert()
 	allocation.submit()
+	notifications.review_asked(allocation)
 	return allocation.name
 
 

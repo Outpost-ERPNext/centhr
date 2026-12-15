@@ -34,8 +34,8 @@
 		</template>
 		<template v-if="page.isNew" #before-form>
 			<p class="text-[13px] text-ch-ink-3">
-				Choose the company, then the employee and up to 2 peers of the same company. The department, grade and line manager come from
-				the Employee record.
+				Choose the company, then the employee. The department, grade and line manager come from the Employee record, and up to 2 peers
+				are suggested from the same department. Change the peers if others know the work better.
 				Each peer also gets this employee as their peer when they have a free place.
 			</p>
 		</template>
@@ -49,7 +49,7 @@ import DocActions from "@/components/DocActions.vue"
 import DocPageShell from "@/components/DocPageShell.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { useEmployeeDetails } from "@/data/employeeDetails"
-import { setPeerMappingLock } from "@/data/pms"
+import { setPeerMappingLock, suggestPeers } from "@/data/pms"
 import { useDocPage } from "@/data/useDocPage"
 
 const props = defineProps<{ name: string | null }>()
@@ -67,7 +67,19 @@ const details = useEmployeeDetails(page.doc, {
 	line_manager_name: "reports_to.employee_name",
 	line_manager_designation: "reports_to.designation",
 })
-const onChange = details.onChange
+
+/** The employee decides the line manager and the peers HR starts from. Both can still be changed on the Employee record and here. */
+function onChange(fieldname: string, value: any) {
+	details.onChange(fieldname, value)
+	if (fieldname === "employee" && page.isNew) fillPeers(value)
+}
+
+async function fillPeers(employee: string | null) {
+	const peers = employee ? await suggestPeers(employee) : []
+	// A slower answer for an employee chosen earlier must not overwrite the current one
+	if ((page.doc.value.employee || null) === (employee || null)) page.doc.value.peers = peers
+}
+
 const linkFilters = {
 	...details.linkFilters,
 	// A peer is another active employee of the same company

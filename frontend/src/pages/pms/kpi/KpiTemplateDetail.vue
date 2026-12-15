@@ -10,7 +10,7 @@
 	>
 		<template v-if="page.isNew" #before-form>
 			<p class="text-[13px] text-ch-ink-3">
-				The KPIs of one employee for one month. The weights add up to at most 100. Submitting the template creates the KPI Result their
+				The KPIs of one employee for one month. Every KPI needs a target, and the weights must add up to 100 before you submit. Submitting the template creates the KPI Result their
 				line manager fills in.
 			</p>
 		</template>

@@ -63,6 +63,15 @@ export function createQuestionnaires(scope: QuarterScope, questions: FormQuestio
 	})
 }
 
+export function sendMeSkippedEmployees(scope: QuarterScope, skipped: BuildOutcome["skipped"]) {
+	return api<number>(`${METHOD}.send_me_skipped_employees`, {
+		company: scope.company,
+		fiscal_year: scope.fiscalYear,
+		quarter: scope.quarter,
+		skipped,
+	})
+}
+
 // Form Dashboard
 
 export interface QuestionnaireRow {

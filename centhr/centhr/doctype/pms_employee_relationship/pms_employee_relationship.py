@@ -33,6 +33,13 @@ class PMSEmployeeRelationship(Document):
 		self.designation = employee.designation
 		self.grade = employee.grade
 		self.line_manager = employee.reports_to
+		# Frappe fills fetched fields before this runs, when the line manager was not known yet
+		manager = (
+			self.line_manager
+			and frappe.db.get_value("Employee", self.line_manager, ["employee_name", "designation"], as_dict=True)
+		) or frappe._dict()
+		self.line_manager_name = manager.employee_name
+		self.line_manager_designation = manager.designation
 
 	def validate_peers(self):
 		chosen = [row.employee for row in self.peers]

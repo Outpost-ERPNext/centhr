@@ -94,6 +94,7 @@
 import { computed, reactive } from "vue"
 import { Button } from "frappe-ui"
 import { stripHtml } from "@/data/api"
+import { resolveDefault } from "@/data/doc"
 import { getMeta, MAX_TABLE_COLUMNS, NO_VALUE_TYPES, type DocField } from "@/data/meta"
 import { displayValue } from "@/utils/format"
 import FieldControl from "./FieldControl.vue"
@@ -142,7 +143,10 @@ function setCell(index: number, fieldname: string, value: any) {
 function addRow() {
 	const row: Record<string, any> = { doctype: childDoctype.value }
 	for (const f of getMeta(childDoctype.value)?.fields || []) {
-		if (f.default !== undefined && f.default !== null && !NO_VALUE_TYPES.includes(f.fieldtype)) row[f.fieldname] = f.default
+		if (NO_VALUE_TYPES.includes(f.fieldtype)) continue
+		// The meta has every default as text; a number field needs a number
+		const value = resolveDefault(f.default, f.fieldtype)
+		if (value !== undefined) row[f.fieldname] = value
 	}
 	emit("update:modelValue", [...rows.value, row])
 }

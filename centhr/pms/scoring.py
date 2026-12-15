@@ -7,6 +7,20 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+# HR's reference sheet. PMS Settings start with these, and a company may change them.
+DEFAULT_KPI_BANDS = (
+	("0-39.9", "PIP"),
+	("40-49.99", "Poor Performance"),
+	("50-69.9", "Average Performance"),
+	("70-89.9", "Good Performance"),
+	("90-100", "Excellent Performance"),
+)
+DEFAULT_OVERALL_BANDS = (
+	("0-30", "Poor Performance"),
+	("31-70", "Below Performance"),
+	("71-100", "Excellent Performance"),
+)
+
 # HR pastes ranges with an en or em dash
 DASHES = str.maketrans({"\u2013": "-", "\u2014": "-"})
 
@@ -46,11 +60,17 @@ class Band:
 
 
 def find_band_row(score: float, rows: list):
-	"""The first row whose `score` range holds the score, None when it falls between the ranges."""
-	for row in rows:
-		if Band.parse(row.score).contains(score):
+	"""The first row whose `score` range holds the score. A score between two ranges, such as 70.33
+	between 31-70 and 71-100, has not reached the higher one and belongs to the lower. None when the
+	score is below or above all of them."""
+	bands = [(Band.parse(row.score), row) for row in rows]
+	for band, row in bands:
+		if band.contains(score):
 			return row
-	return None
+	if not any(band.low > score for band, _row in bands):
+		return None
+	lower = [(band.high, row) for band, row in bands if band.high < score]
+	return max(lower, key=lambda pair: pair[0])[1] if lower else None
 
 
 def score_kpi_row(row) -> tuple[float, float]:
@@ -92,15 +112,12 @@ def kpi_remark(score: float, bands: list) -> str:
 	if not score:
 		return _("Not Captured")
 
-	row = find_band_row(score, bands)
-	if row:
-		return row.remark
-	# The score falls between two bands, such as 50.5 between 0-50 and 51-100
-	if score <= 30:
-		return _("Poor Performance")
-	if score <= 70:
-		return _("Good Performance")
-	return _("Excellent Performance")
+	row = find_band_row(score, bands or make_bands(DEFAULT_KPI_BANDS))
+	return row.remark if row else _("No Remark")
+
+
+def make_bands(defaults: tuple) -> list:
+	return [frappe._dict(score=score, remark=remark) for score, remark in defaults]
 
 
 MAX_RATING = 5

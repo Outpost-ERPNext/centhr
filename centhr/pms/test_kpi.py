@@ -2,6 +2,7 @@ from datetime import date
 from unittest.mock import patch
 
 import frappe
+from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 
 from centhr.pms import kpi
@@ -73,7 +74,10 @@ class TestKpiScoring(IntegrationTestCase):
 		self.assertEqual(kpi_remark(50, bands), "Below")
 		self.assertEqual(kpi_remark(88.5, bands), "Met")
 		# Between two bands
-		self.assertEqual(kpi_remark(50.5, bands), "Good Performance")
+		self.assertEqual(kpi_remark(50.5, bands), "Below")
+		# A company without bands uses those of HR's sheet
+		self.assertEqual(kpi_remark(39.95, []), "PIP")
+		self.assertEqual(kpi_remark(72.54, []), "Good Performance")
 
 	def test_reference_sheet(self):
 		"""The worked example HR scores by hand: three months of KPIs, a line manager's and a peer's
@@ -110,6 +114,30 @@ class TestKpiScoring(IntegrationTestCase):
 		settings = frappe._dict(overall_kpi_weight=70, overall__360_weight=30)
 		self.assertEqual(overall_score(kpi_score, 76, settings), 78.41)
 
+	def test_second_reference_sheet(self):
+		"""HR's sheet of June to August, with a 3.5 star line manager and a 3.5 star peer. The sheet gives
+		the first KPI of July 26.67 of its 20; a KPI earns at most its weight."""
+		months = [
+			[
+				row(target=100, achieved=120, polarity="Negative", weight=70),
+				row(target=95, achieved=45, weight=30),
+			],
+			[
+				row(target=200, achieved=150, polarity="Negative", weight=20),
+				row(target=60, achieved=70, polarity="Negative", weight=80),
+			],
+			[row(target=500, achieved=400, weight=50), row(target=10, achieved=5, weight=50)],
+		]
+
+		scores = [score_kpi_result(rows) for rows in months]
+		self.assertEqual(scores, [72.54, 88.57, 65])
+		kpi_score = round(sum(scores) / len(scores), 2)
+		self.assertEqual(kpi_score, 75.37)
+		self.assertEqual(review_score([(rating_score(3.5, 60), 60), (rating_score(3.5, 40), 40)]), 70)
+
+		settings = frappe._dict(overall_kpi_weight=70, overall__360_weight=30)
+		self.assertEqual(overall_score(kpi_score, 70, settings), 73.76)
+
 
 class TestKpiCycle(IntegrationTestCase):
 	@classmethod
@@ -128,6 +156,7 @@ class TestKpiCycle(IntegrationTestCase):
 		cls.report = make_employee(cls.company, "Ravi", cls.department, cls.manager.name, roles=["PMS User"])
 		cls.other = make_employee(cls.company, "Asha", cls.department, roles=["PMS Line Manager", "PMS User"])
 		cls.hr_user = make_user("pms-hr", ["HR Manager"])
+		add_user_permission("Company", cls.company, cls.hr_user, ignore_permissions=True)
 
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -162,6 +191,12 @@ class TestKpiCycle(IntegrationTestCase):
 
 		with self.assertRaises(frappe.ValidationError):
 			self.make_template(month="May", items=items, submit=False)
+
+	def test_a_template_is_submitted_complete(self):
+		for number, items in enumerate(([ITEMS[0]], [{**ITEMS[0], "target": 0}, ITEMS[1]])):
+			template = self.make_template(month=("Aug", "Sep")[number], items=items, submit=False)
+			with self.assertRaises(frappe.ValidationError):
+				template.submit()
 
 	def test_total_and_remaining_weight(self):
 		template = self.make_template(month="May", items=ITEMS[:1], submit=False)
@@ -209,6 +244,13 @@ class TestKpiCycle(IntegrationTestCase):
 		self.assertEqual(result.items[0].target, 100)
 		self.assertEqual([r.weighted_score for r in result.items], [54, 40])
 		self.assertEqual((result.overall_score, result.remark), (94, "Met"))
+
+	def test_result_keeps_the_month_of_its_template(self):
+		result = self.get_result(self.make_template(month="Oct"))
+		result.month = "Dec"
+		result.save()
+
+		self.assertEqual(result.month, "Oct")
 
 	def test_result_needs_every_achieved_value_to_submit(self):
 		result = self.get_result(self.make_template(month="Sep"))

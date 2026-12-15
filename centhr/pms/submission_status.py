@@ -7,8 +7,8 @@ REVIEW = "PMS Question Form"
 
 
 def get_review_status(filters: dict) -> list[dict]:
-	"""The quarter's reviews the user may see, by department and reviewee. A company HR sees their own
-	companies through their User Permissions; an HR without them sees every company."""
+	"""The quarter's reviews the user may see, by department and reviewee. HR sees their
+	own companies, see company_access."""
 	rows = frappe.get_list(
 		ALLOCATION,
 		filters={**filters, "docstatus": 1},

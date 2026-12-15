@@ -3,6 +3,8 @@
 import frappe
 from frappe.utils import getdate, today
 
+from centhr.pms import notifications
+
 MAPPING = "PMS Employee Relationship"
 MAX_PEERS = 2
 # Days of the month the scheduler refreshes every company's mappings
@@ -31,6 +33,7 @@ class PeerMapping:
 	def run(self) -> dict:
 		for employee in self.employees:
 			self.refresh(employee)
+		notifications.peer_mapping_finished(self.company)
 		return self.stats
 
 	def refresh(self, employee) -> None:
@@ -90,6 +93,19 @@ class PeerMapping:
 		for tier in tiers:
 			found += [e.name for e in tier if e.name not in found]
 		return found[:count]
+
+
+def suggest_peers(employee: str) -> list[dict]:
+	"""The peers a peer mapping run would give an employee who has none, for a new mapping's form."""
+	company = frappe.db.get_value("Employee", employee, "company")
+	mapping = PeerMapping(company)
+	row = next((e for e in mapping.employees if e.name == employee), None)
+	if not row:
+		return []
+	return [
+		frappe.db.get_value("Employee", peer, ["name as employee", "employee_name", "designation"], as_dict=True)
+		for peer in mapping.find_peers(row, exclude=set(), count=MAX_PEERS)
+	]
 
 
 def add_reverse_mappings(mapping) -> None:

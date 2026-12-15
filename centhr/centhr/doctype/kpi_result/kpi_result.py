@@ -7,7 +7,8 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from centhr.centhr.doctype.pms_settings.pms_settings import get_settings
-from centhr.pms import kpi
+from centhr.pms import kpi, notifications, score_sheet
+from centhr.pms.period import quarter_of
 from centhr.pms.scoring import kpi_remark, score_kpi_result
 
 
@@ -17,14 +18,14 @@ class KPIResult(Document):
 
 	def validate(self):
 		kpi.set_employee_details(self)
-		kpi.validate_one_per_month(self)
 		# Results migrated from the CentHR site are kept as they were scored there
 		if not frappe.flags.centhr_migration:
 			self.copy_kpis_from_template()
+		kpi.validate_one_per_month(self)
 		self.calculate_scores()
 
 	def copy_kpis_from_template(self):
-		"""The template decides the KPIs, targets and weights. Only the achieved values belong to the
+		"""The template decides the month, the KPIs, targets and weights. Only the achieved values belong to the
 		result, so whatever the form sent for the rest is replaced."""
 		if not self.kpi_template:
 			frappe.throw(_("A KPI Result is created by submitting a KPI Template, not by hand."))
@@ -35,6 +36,7 @@ class KPIResult(Document):
 				_("The KPIs of this result do not match KPI Template {0}.").format(self.kpi_template),
 				title=_("KPIs Changed"),
 			)
+		self.fiscal_year, self.month = template.fiscal_year, template.month
 		for row, source in zip(self.items, template.items, strict=True):
 			for field in kpi.ITEM_FIELDS:
 				row.set(field, source.get(field))
@@ -42,6 +44,9 @@ class KPIResult(Document):
 	def calculate_scores(self):
 		self.overall_score = score_kpi_result(self.items)
 		self.remark = kpi_remark(self.overall_score, get_settings(self.company).kpi_score)
+
+	def after_insert(self):
+		notifications.kpi_result_created(self)
 
 	def before_submit(self):
 		self.validate_achieved()
@@ -66,6 +71,12 @@ class KPIResult(Document):
 					self.kpi_template
 				)
 			)
+
+	def on_submit(self):
+		notifications.kpi_result_submitted(self)
+
+	def before_cancel(self):
+		score_sheet.check_not_used(self.employee, self.fiscal_year, quarter_of(self.month))
 
 	def on_cancel(self):
 		"""A cancelled result reopens the month: its template is cancelled too, to be amended and

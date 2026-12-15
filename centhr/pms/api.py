@@ -7,15 +7,19 @@ from centhr.pms import (
 	employees,
 	export,
 	kpi,
+	notifications,
 	overall,
 	peers,
 	permissions,
+	reminders,
 	review,
 	reviewer,
 	score_sheet,
 	submission_status,
 )
+from centhr.pms.company_access import check_company
 from centhr.pms.kpi_dashboard import TREND_CHOICES, KpiOverview
+from centhr.pms.notice import Person
 from centhr.pms.overall import OverallScores
 from centhr.pms.period import QUARTERS, KpiMonth
 
@@ -27,6 +31,7 @@ def create_kpi_templates(
 	"""Give every active employee of a department (or of one designation in it) the same KPIs for a month."""
 	frappe.has_permission(kpi.TEMPLATE, "create", throw=True)
 	frappe.has_permission("Department", "read", doc=department, throw=True)
+	check_company(frappe.db.get_value("Department", department, "company"))
 
 	items = frappe.parse_json(items) if isinstance(items, str) else items
 	if not items:
@@ -38,7 +43,7 @@ def create_kpi_templates(
 def copy_kpi_templates(company: str) -> dict:
 	"""Prepare this month's draft KPI Templates of a company from last month's, as the scheduler does on the 27th."""
 	frappe.has_permission(kpi.TEMPLATE, "create", throw=True)
-	frappe.has_permission("Company", "read", doc=company, throw=True)
+	check_company(company)
 
 	copy = kpi.MonthlyCopy(company)
 	return {"created": copy.run(), "month": copy.month.label, "source": copy.source.label}
@@ -118,8 +123,16 @@ def export_kpi_overview(
 def run_peer_mapping(company: str) -> dict:
 	"""Create and refresh the peer mappings of a company, as the scheduler does on the 1st and 16th."""
 	frappe.has_permission(peers.MAPPING, "write", throw=True)
-	frappe.has_permission("Company", "read", doc=company, throw=True)
+	check_company(company)
 	return peers.PeerMapping(company).run()
+
+
+@frappe.whitelist()
+def suggest_peers(employee: str) -> list[dict]:
+	"""The peers a new mapping opens with once its employee is chosen. HR can change them."""
+	frappe.has_permission(peers.MAPPING, "create", throw=True)
+	frappe.has_permission("Employee", "read", doc=employee, throw=True)
+	return peers.suggest_peers(employee)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -148,7 +161,7 @@ def create_questionnaires(
 	"""Create PMS Form: give the questions to the eligible employees, or to one employee. With `preview`, only report who
 	would get them and who is skipped, and why."""
 	frappe.has_permission(review.QUESTIONNAIRE, "create", throw=True)
-	frappe.has_permission("Company", "read", doc=company, throw=True)
+	check_company(company)
 	builder = review.QuestionnaireBuilder(
 		company, fiscal_year, quarter, parse(questions), parse(departments), designation, employee
 	)
@@ -325,7 +338,7 @@ def export_overall_scores(
 def generate_score_sheets(company: str, fiscal_year: str, quarter: str) -> dict:
 	"""Draft Score Sheets for the employees of the company who have an overall score for the quarter."""
 	frappe.has_permission(score_sheet.SCORE_SHEET, "create", throw=True)
-	frappe.has_permission("Company", "read", doc=company, throw=True)
+	check_company(company)
 	return score_sheet.generate(company, fiscal_year, quarter)
 
 
@@ -343,6 +356,33 @@ def decide_score_sheets(names: list[str] | str, decision: str) -> int:
 			sheet.check_permission("write")
 			sheet.reject()
 	return len(names)
+
+
+# Notices
+
+
+@frappe.whitelist(methods=["POST"])
+def send_notice(company: str, notice: str, fiscal_year: str | None = None, quarter: str | None = None) -> int:
+	"""Send one of the PMS notices now. Returns how many people it went to."""
+	frappe.has_permission("PMS Settings", "write", throw=True)
+	check_company(company)
+	if notice in (reminders.FIRST, reminders.FINAL, reminders.FREEZE):
+		return reminders.KpiCalendar(company).send(notice)
+	if notice == "kpi_missing":
+		return reminders.QuarterNotices(company, fiscal_year, quarter).send_kpi_missing()
+	if notice == "forms_ready":
+		return reminders.QuarterNotices(company, fiscal_year, quarter).send_forms_ready()
+	frappe.throw(_("Unknown notice {0}.").format(notice))
+
+
+@frappe.whitelist(methods=["POST"])
+def send_me_skipped_employees(company: str, fiscal_year: str, quarter: str, skipped: list[dict] | str) -> int:
+	"""Create PMS Form: the employees it leaves out, to the HR user who is creating the forms."""
+	frappe.has_permission(review.QUESTIONNAIRE, "create", throw=True)
+	check_company(company)
+	user = frappe.session.user
+	me = Person(user, frappe.db.get_value("User", user, "email"))
+	return notifications.employees_skipped(company, fiscal_year, quarter, parse(skipped), [me])
 
 
 def parse(value):

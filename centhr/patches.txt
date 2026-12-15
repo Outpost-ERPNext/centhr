@@ -12,3 +12,6 @@ centhr.patches.v1_0.set_preferred_contact_email_to_company_email
 centhr.patches.v1_0.copy_structure_rule_role_to_roles
 centhr.patches.v1_0.copy_obligation_account_to_accounts
 centhr.patches.v1_0.remove_employee_cross_entity_field
+centhr.patches.v1_0.fill_line_manager_of_peer_mappings
+centhr.patches.v1_0.limit_hr_users_to_their_company
+centhr.patches.v1_0.set_company_of_pms_questions

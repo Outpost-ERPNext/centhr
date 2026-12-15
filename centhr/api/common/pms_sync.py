@@ -85,10 +85,12 @@ PERIOD = ("fiscal_year", "quarter")
 SHAPES = {
 	"KPI UOM": Shape(key=("name",)),
 	"PMS Question Trait": Shape(key=("name",)),
-	"PMS Question": Shape(key=("question", "department", "designation"), departments=("department",)),
+	"PMS Question": Shape(
+		key=("question", "department", "designation"), departments=("department",), exclude=("company",)
+	),
 	"PMS Settings": Shape(
 		single=True,
-		exclude=("company", "company_logo", "kpi_freeze_day", "grade_levels"),
+		exclude=("company", "company_logo", "kpi_freeze_day", "grade_levels", "send_notifications"),
 		tables={"pms__channel": Rows(employees=("hrbps",))},
 	),
 	"PMS Employee Relationship": Shape(

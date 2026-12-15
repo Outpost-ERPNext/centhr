@@ -117,6 +117,7 @@ import { routeFor } from "@/utils/routes"
 import type { Tone } from "@/utils/status"
 
 const PAGE = 20
+const APP_BASE = "/centhr/"
 const IOU_DOCTYPES = ["Employee Advance", "Expense Claim", "IOU and Loans"]
 const TONE_CLASS: Record<Tone, string> = {
 	green: "bg-ch-green-bg text-ch-green-ink",
@@ -154,6 +155,11 @@ function linkFor(dt: string | null, name: string | null, link?: string | null) {
 	if (link) return link
 	if (dt && IOU_DOCTYPES.includes(dt)) return "/iou/dashboard"
 	return routeFor(dt || undefined, name) || "/notifications"
+}
+
+/** The CentHR page a notification names itself; other apps' links point at Desk. */
+function pageOf(link: string | null) {
+	return link?.startsWith(APP_BASE) ? link.slice(APP_BASE.length - 1) : null
 }
 
 function toneOf(n: NotificationRow): Tone {
@@ -208,7 +214,7 @@ async function onOpen(n: NotificationRow) {
 		n.read = 1
 		markAsRead(n.name)
 	}
-	const to = linkFor(n.document_type, n.document_name)
+	const to = linkFor(n.document_type, n.document_name, pageOf(n.link))
 	if (to !== "/notifications") router.push(to)
 }
 

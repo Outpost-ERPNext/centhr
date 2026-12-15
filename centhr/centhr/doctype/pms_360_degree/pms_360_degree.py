@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import flt
 
 
 class PMS360Degree(Document):
@@ -43,12 +44,36 @@ class PMS360Degree(Document):
 	def validate_weights(self, row):
 		if not row.superior and not row.peers:
 			frappe.throw(_("Row {0}: choose who reviews {1}.").format(row.idx, row.department))
+		total = 0.0
 		for enabled, weight, label in (
 			(row.superior, row.superior_weight, _("Line Manager Weight")),
 			(row.peers, row.peers_weight, _("Peer Weight")),
 		):
-			if enabled and not 0 < (weight or 0) <= 100:
+			if not enabled:
+				continue
+			# A form sends a default the user did not touch as text
+			if not 0 < flt(weight) <= 100:
 				frappe.throw(_("Row {0}: {1} must be between 1 and 100.").format(row.idx, label))
+			total += flt(weight)
+		if total != 100:
+			frappe.throw(
+				_("Row {0}: the weights of {1} must add up to 100. They add up to {2}.").format(
+					row.idx, row.department, flt(total, 2)
+				)
+			)
+
+	def on_trash(self):
+		"""The questionnaires of the quarter are asked and scored by this setup."""
+		used = frappe.db.count(
+			"PMS Questionnaire",
+			{"company": self.company, "fiscal_year": self.fiscal_year, "quarter": self.quarter},
+		)
+		if used:
+			frappe.throw(
+				_("{0} questionnaires of {1} {2} use this setup, so it cannot be deleted.").format(
+					used, self.quarter, self.fiscal_year
+				)
+			)
 
 
 def get_department_review(company: str, department: str, fiscal_year: str, quarter: str):

@@ -16,6 +16,7 @@ export interface NotificationRow {
 	read: 0 | 1
 	creation: string
 	outcome: "approved" | "rejected" | null
+	link: string | null
 }
 
 export interface PendingApproval {

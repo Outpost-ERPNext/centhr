@@ -10,6 +10,7 @@
   "question",
   "question_description",
   "column_break_scope",
+  "company",
   "question_head",
   "is_a_general_question",
   "department",
@@ -39,6 +40,14 @@
   {
    "fieldname": "column_break_scope",
    "fieldtype": "Column Break"
+  },
+  {
+   "description": "Empty for a question that every company shares. Only Super HR changes those.",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company"
   },
   {
    "default": "Non KPI",
@@ -75,7 +84,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-16 10:00:00.000000",
+ "modified": "2026-12-15 13:30:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "PMS Question",

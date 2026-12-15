@@ -1,6 +1,7 @@
 """Score Sheets: what each employee's overall score of a quarter leads to."""
 
 import frappe
+from frappe import _
 
 from centhr.pms.overall import OverallScores
 
@@ -51,3 +52,17 @@ def create(row: dict, fiscal_year: str, quarter: str) -> str:
 		.insert()
 		.name
 	)
+
+
+def check_not_used(employee: str, fiscal_year: str, quarter: str) -> None:
+	"""A KPI Result or review that a Score Sheet was worked out from stays, or the sheet's score and
+	increment would no longer be true."""
+	if frappe.flags.centhr_migration:
+		return
+	filters = {"employee": employee, "fiscal_year": fiscal_year, "quarter": quarter, "docstatus": ["!=", 2]}
+	sheet = frappe.db.get_value(SCORE_SHEET, filters, "name")
+	if sheet:
+		frappe.throw(
+			_("Score Sheet {0} uses this score. Cancel or delete the Score Sheet first.").format(sheet),
+			title=_("Used in a Score Sheet"),
+		)
