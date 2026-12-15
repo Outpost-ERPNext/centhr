@@ -113,6 +113,7 @@ after_install = [
 	"centhr.iou.setup.setup_iou",
 	"centhr.customization.holiday_list.create_custom_fields",
 	"centhr.pms.company_access.create_super_hr_role",
+	"centhr.pms.company_access.grant_reference_access",
 ]
 after_migrate = [
 	"centhr.customization.employee.create_custom_fields",
@@ -130,6 +131,7 @@ after_migrate = [
 	"centhr.customization.holiday_list.create_custom_fields",
 	"centhr.api.migrate.registry.ensure_standard_rows",
 	"centhr.pms.company_access.create_super_hr_role",
+	"centhr.pms.company_access.grant_reference_access",
 ]
 
 # Uninstallation
@@ -423,7 +425,8 @@ scheduler_events = {
 }
 
 # HR sees these for their own companies only, Super HR for all of them
-PMS_COMPANY_DOCTYPES = (
+COMPANY_DOCTYPES = (
+	# PMS
 	"PMS Settings",
 	"PMS Employee Relationship",
 	"PMS 360 Degree",
@@ -431,31 +434,74 @@ PMS_COMPANY_DOCTYPES = (
 	"PMS Form Allocation",
 	"PMS Question Form",
 	"PMS Score Sheet",
+	# Payroll
+	"Additional Salary",
+	"Arrear",
+	"Employee Incentive",
+	"Gratuity",
+	"Overtime Slip",
+	"Payroll Correction",
+	"Payroll Period",
+	"Retention Bonus",
+	"Salary Structure",
+	# Leave, attendance and shifts
+	"Attendance",
+	"Attendance Request",
+	"Leave Allocation",
+	"Leave Application",
+	"Leave Encashment",
+	"Leave Period",
+	"Shift Assignment",
+	"Shift Request",
+	# Other requests
+	"Department Transfer",
+	"Employee Advance",
+	"Expense Claim",
 )
 
-permission_query_conditions = {
-	"KPI Template": "centhr.pms.permissions.get_permission_query_conditions",
-	"KPI Result": "centhr.pms.permissions.get_permission_query_conditions",
-	"Employee": "centhr.pms.company_access.get_employee_conditions",
-	"PMS Question": "centhr.pms.company_access.get_question_conditions",
-	**{
-		doctype: "centhr.pms.company_access.get_company_conditions" for doctype in PMS_COMPANY_DOCTYPES
-	},
-	# Confidential salary structures (Payroll Structure Rule)
+# Records that may belong to no company, and then are shared by all of them
+SHARED_COMPANY_DOCTYPES = (
+	"Employee Promotion",
+	"Employee Transfer",
+	"Income Tax Slab",
+	"Leave Adjustment",
+	"Leave Policy Assignment",
+	"Payroll Master Sheet",
+	"Payroll Reminder",
+	"Payroll Structure Rule",
+	"Salary Withholding",
+)
+
+COMPANY = "centhr.pms.company_access."
+# Salary slips, assignments and payroll entries also follow the confidential structure rules
+CONFIDENTIAL_DOCTYPES = {
 	"Salary Slip": "centhr.payroll_dashboard.confidential.get_structure_conditions",
 	"Salary Structure Assignment": "centhr.payroll_dashboard.confidential.get_assignment_conditions",
 	"Payroll Entry": "centhr.payroll_dashboard.confidential.get_entry_conditions",
 }
 
+permission_query_conditions = {
+	"KPI Template": "centhr.pms.permissions.get_permission_query_conditions",
+	"KPI Result": "centhr.pms.permissions.get_permission_query_conditions",
+	"Employee": COMPANY + "get_employee_conditions",
+	"PMS Question": COMPANY + "get_question_conditions",
+	**{doctype: COMPANY + "get_company_conditions" for doctype in COMPANY_DOCTYPES},
+	**{doctype: COMPANY + "get_optional_company_conditions" for doctype in SHARED_COMPANY_DOCTYPES},
+	**{doctype: [COMPANY + "get_company_conditions", rule] for doctype, rule in CONFIDENTIAL_DOCTYPES.items()},
+}
+
 has_permission = {
 	"KPI Template": "centhr.pms.permissions.has_permission",
 	"KPI Result": "centhr.pms.permissions.has_permission",
-	"Employee": "centhr.pms.company_access.has_employee_permission",
-	"PMS Question": "centhr.pms.company_access.has_question_permission",
-	**{doctype: "centhr.pms.company_access.has_company_permission" for doctype in PMS_COMPANY_DOCTYPES},
-	"Salary Slip": "centhr.payroll_dashboard.confidential.has_structure_permission",
-	"Salary Structure Assignment": "centhr.payroll_dashboard.confidential.has_structure_permission",
-	"Payroll Entry": "centhr.payroll_dashboard.confidential.has_entry_permission",
+	"Employee": COMPANY + "has_employee_permission",
+	"PMS Question": COMPANY + "has_question_permission",
+	**{doctype: COMPANY + "has_company_permission" for doctype in (*COMPANY_DOCTYPES, *SHARED_COMPANY_DOCTYPES)},
+	"Salary Slip": [COMPANY + "has_company_permission", "centhr.payroll_dashboard.confidential.has_structure_permission"],
+	"Salary Structure Assignment": [
+		COMPANY + "has_company_permission",
+		"centhr.payroll_dashboard.confidential.has_structure_permission",
+	],
+	"Payroll Entry": [COMPANY + "has_company_permission", "centhr.payroll_dashboard.confidential.has_entry_permission"],
 }
 
 # Testing

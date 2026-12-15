@@ -1,7 +1,7 @@
 <template>
 	<Combobox
 		class="w-full"
-		:model-value="modelValue ?? null"
+		:model-value="shownValue"
 		:options="comboOptions"
 		:query="query"
 		:filterable="false"
@@ -10,7 +10,7 @@
 		:label="label"
 		:required="required"
 		:error="error"
-		:disabled="disabled"
+		:disabled="disabled || !!locked"
 		:size="size"
 		:variant="variant"
 		open-on-focus
@@ -19,7 +19,7 @@
 		@update:open="(open: boolean) => open && search(query)"
 		@update:model-value="(v: any) => emit('update:modelValue', v === undefined ? null : (v as string | null))"
 	>
-		<template v-if="modelValue && !disabled && clearable" #suffix>
+		<template v-if="modelValue && !disabled && !locked && clearable" #suffix>
 			<button
 				type="button"
 				class="lucide-x size-3.5 text-ch-ink-3 hover:text-ch-ink"
@@ -35,6 +35,7 @@
 import { computed, ref, watch } from "vue"
 import { Combobox } from "frappe-ui"
 import { api } from "@/data/api"
+import { lockedCompany } from "@/data/session"
 
 interface SearchResult {
 	value: string
@@ -66,6 +67,17 @@ const props = withDefaults(
 	{ size: "sm", variant: "subtle", clearable: true }
 )
 const emit = defineEmits<{ "update:modelValue": [value: string | null] }>()
+
+// HR of one company works in that company only: it is set for them, and they cannot change it
+const locked = computed(() => (props.doctype === "Company" ? lockedCompany() : null))
+const shownValue = computed(() => locked.value ?? props.modelValue ?? null)
+watch(
+	locked,
+	(company) => {
+		if (company && props.modelValue !== company) emit("update:modelValue", company)
+	},
+	{ immediate: true }
+)
 
 const results = ref<SearchResult[]>([])
 const loading = ref(false)

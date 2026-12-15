@@ -6,6 +6,8 @@ interface Session {
 	fullName: string
 	image: string | null
 	roles: string[]
+	/** The companies the user works for. null: every company. */
+	companies: string[] | null
 	loaded: boolean
 }
 
@@ -22,6 +24,7 @@ export const session = reactive<Session>({
 	fullName: "",
 	image: null,
 	roles: [],
+	companies: null,
 	loaded: false,
 })
 
@@ -37,6 +40,7 @@ export async function loadUser() {
 		session.fullName = info.full_name || info.name
 		session.image = info.user_image
 		session.roles = info.roles || []
+		session.companies = await call<string[] | null>("centhr.pms.company_access.get_my_companies").catch(() => null)
 		session.loaded = true
 	} catch {
 		// A stale cookie: the server no longer knows this session
@@ -61,6 +65,7 @@ export async function logout() {
 		session.user = null
 		session.loaded = false
 		session.roles = []
+		session.companies = null
 		// A full reload drops cached data and gets a fresh Guest CSRF token
 		window.location.href = "/centhr/login"
 	}
@@ -94,4 +99,9 @@ async function refreshCsrfToken() {
 		const boot = await call<Record<string, any>>("centhr.www.centhr.get_context_for_dev")
 		window.csrf_token = boot.csrf_token
 	}
+}
+
+/** The one company an HR user works for: it is set on every form and cannot be changed. */
+export function lockedCompany(): string | null {
+	return session.companies?.length === 1 ? session.companies[0] : null
 }

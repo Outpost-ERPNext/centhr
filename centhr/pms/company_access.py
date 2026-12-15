@@ -7,7 +7,7 @@ no company at all: nobody sees everything just because nobody restricted them.
 
 import frappe
 from frappe import _
-from frappe.permissions import add_user_permission, remove_user_permission
+from frappe.permissions import add_permission, add_user_permission, remove_user_permission, update_permission_property
 
 SUPER_HR = "Super HR"
 EVERY_COMPANY_ROLES = {SUPER_HR, "System Manager"}
@@ -31,6 +31,14 @@ def get_companies(user: str | None = None) -> set[str] | None:
 	return companies - {None}
 
 
+@frappe.whitelist()
+def get_my_companies() -> list[str] | None:
+	"""For the screens: None when the user works for every company, else the companies they may use.
+	A user with exactly one company gets it set, and locked, on every form."""
+	companies = get_companies() if is_hr(frappe.session.user) else None
+	return None if companies is None else sorted(companies)
+
+
 def check_company(company: str) -> None:
 	"""For methods that act on a whole company, where there is no document to check."""
 	frappe.has_permission("Company", "read", doc=company, throw=True)
@@ -47,6 +55,12 @@ def get_company_conditions(user: str | None = None, doctype: str | None = None) 
 	user = user or frappe.session.user
 	companies = get_companies(user) if is_hr(user) else None
 	return None if companies is None else in_companies(doctype, companies)
+
+
+def get_optional_company_conditions(user: str | None = None, doctype: str | None = None) -> str | None:
+	"""For records that may be shared by all companies: those without a company stay visible."""
+	companies = get_company_conditions(user, doctype)
+	return companies and f"({companies} or ifnull(`tab{doctype}`.company, '') = '')"
 
 
 def get_employee_conditions(user: str | None = None, doctype: str | None = None) -> str | None:
@@ -147,3 +161,30 @@ def has_company(user: str, company: str) -> bool:
 	return bool(
 		frappe.db.exists("User Permission", {"user": user, "allow": "Company", "for_value": company})
 	)
+
+
+# Documents that only the Employee role could open, which an HR login without an Employee cannot
+
+READ_DOCTYPES = ("Fiscal Year",)
+HR_MANAGED_DOCTYPES = ("Employee Advance", "Overtime Slip")
+HR_ACCESS_ROLES = (SUPER_HR, "HR Manager", "HR User")
+HR_RIGHTS = ("read", "select", "write", "create", "submit", "cancel", "report", "export", "print", "email")
+
+
+def grant_reference_access() -> None:
+	"""HR picks the Fiscal Year on its forms and handles advances and overtime of the company, whether
+	or not their own login is linked to an Employee."""
+	for doctype in READ_DOCTYPES:
+		grant(doctype, ("read", "select"))
+	for doctype in HR_MANAGED_DOCTYPES:
+		grant(doctype, HR_RIGHTS)
+
+
+def grant(doctype: str, rights: tuple[str, ...]) -> None:
+	submittable = frappe.get_meta(doctype).is_submittable
+	for role in HR_ACCESS_ROLES:
+		if not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": role, "permlevel": 0}):
+			add_permission(doctype, role, 0)
+		for right in rights:
+			if submittable or right not in ("submit", "cancel"):
+				update_permission_property(doctype, role, 0, right, 1)
