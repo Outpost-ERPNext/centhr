@@ -4,13 +4,13 @@ Follow the steps in order. They take one employee, **Beta One**, through a full 
 
 Every step says what you must see. If you see something else, note the step number.
 
-A recording of this same flow, done for Q3 (Jul, Aug, Sep), is in `docs/video/pms-test.mp4`. It is made of screenshots, and the three KPI Results in it were entered by script.
+A full recording of this flow, for Q2 2025-2026 (Apr, May, Jun), is in `docs/video/pms-test.mp4` (about 10 minutes). Every step in it is clicked in the app.
 
 ## Before you start
 
 - Open `http://centhr16.localhost:8003/centhr/login`.
 - The password is the default one in `pms_test_companies.py`, in the `frappe-bench-16` folder.
-- Use **Fiscal year 2026-2027** and **Q3** everywhere. The recording was made on the site, so Beta One's Q3 records already exist (see "To test again").
+- Use **Fiscal year 2025-2026** and **Q3** everywhere. CentHR fills in 2026-2027 and Q4 by itself on some pages, so change both. Q3 2025-2026 has no test records yet.
 - The PMS pages are in the left menu, under **Performance > PMS**.
 
 | Login | Who | Used in |
@@ -93,7 +93,7 @@ flowchart TD
 ### Step 4: A wrong KPI Template is refused
 
 1. Still as `hr.beta@pms.test`, open **KPI Template** and choose **New template**.
-2. Choose fiscal year 2026-2027, month **Jul**, employee **Beta One**.
+2. Choose fiscal year 2025-2026, month **Jul**, employee **Beta One**.
 3. Add one KPI: Complaints, UOM Count, target 100, weight 70, polarity Negative.
 4. Save, then submit.
    - **You must see:** "The weights of the KPIs must add up to 100. They add up to 70.0."
@@ -142,13 +142,13 @@ Keep this draft open for step 5.
 
 1. Log out. Log in as `hr.beta@pms.test`.
 2. Open **Weight & 360° Assignment** and choose **New 360 review**.
-3. Company is already Beta Test Co. Choose 2026-2027 and **Q3**. Add the department **Beta Sales - BTC**.
+3. Company is already Beta Test Co. Choose 2025-2026 and **Q3**. Add the department **Beta Sales - BTC**.
 4. Leave the weights at 60 and 40. Do not retype them. Save.
    - **You must see:** it saves with no error. This is the crash that was fixed.
 
 ### Step 8: Create and send the questionnaire
 
-1. Open **Create PMS Form**. Choose 2026-2027, Q3. Company is already set.
+1. Open **Create PMS Form**. Choose 2025-2026, Q3. Company is already set.
 2. Tick exactly **two** questions.
 3. Choose **Check who gets them**.
    - **You must see:** 1 new questionnaire and 2 employees skipped. Beta LM and Beta Two have no submitted KPI Result in Q3.
@@ -171,7 +171,7 @@ Keep this draft open for step 5.
 ### Step 10: Check the overall score
 
 1. Log out. Log in as `one.beta@pms.test` and open **Notifications**.
-   - **You must see:** "Your performance review of Q3 2026-2027 is complete".
+   - **You must see:** "Your performance review of Q3 2025-2026 is complete".
 2. Log out. Log in as `hr.beta@pms.test` and open **Overall Score Dashboard**. Choose the Quarterly view and Q3.
    - **You must see** these figures for Beta One:
 
@@ -184,7 +184,7 @@ Keep this draft open for step 5.
 
 ### Step 11: Approve the Score Sheet
 
-1. Open **Score Sheets**. Choose 2026-2027, Q3. Choose **Generate**.
+1. Open **Score Sheets**. Choose 2025-2026, Q3. Choose **Generate**.
    - **You must see:** one pending sheet, for Beta One: score 73.76, Increment 10%.
    - Beta One has no salary (CTC) on their employee record, so there is no real new CTC to check.
 2. Tick the sheet, choose **Approve 1** and confirm.
@@ -197,7 +197,7 @@ Keep this draft open for step 5.
 ### Step 12: Send a reminder by hand
 
 1. As `hr.beta@pms.test`, open **PMS Settings > Beta Test Co** and choose **Send a notice**.
-2. Choose **KPI Results missing**, 2026-2027, Q3, and send it.
+2. Choose **KPI Results missing**, 2025-2026, Q3, and send it.
    - **You must see:** "Sent to ..." with the number of people, and a notice that lists the employees without a KPI Result.
 
 ### Step 13: A new mapping fills itself in
@@ -214,4 +214,4 @@ Keep this draft open for step 5.
 
 ## To test again
 
-The recording already used Q3 for Beta One: KPI Templates and Results for Jul, Aug and Sep, the 360 setup, the questionnaire, both reviews and an approved Score Sheet. Q2 was used in an earlier run, and Q1 and Q4 have a few records. Each employee can have only one KPI Template for each month. To repeat the test, delete those records first, or run the steps for another employee or on a new site.
+Each employee can have only one KPI Template for each month, so each run needs a new quarter. In 2025-2026, Q2 holds the recording, and Q1, Q3 and Q4 are free. In 2026-2027, Beta One has records in every quarter.
