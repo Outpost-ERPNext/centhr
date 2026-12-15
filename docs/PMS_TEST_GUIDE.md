@@ -8,8 +8,9 @@ A full recording of this flow, for Q2 2025-2026 (Apr, May, Jun), is in `docs/vid
 
 ## Before you start
 
-- Open `http://centhr16.localhost:8003/centhr/login`.
-- The password is the default one in `pms_test_companies.py`, in the `frappe-bench-16` folder.
+- On any site other than `centhr16.localhost`, first do "Set up another site" below.
+- Open `<your site>/centhr/login`. Here that is `http://centhr16.localhost:8003/centhr/login`.
+- The password is the one chosen when the logins were created. On `centhr16.localhost` it is the default one in `pms_test_companies.py`, in the `frappe-bench-16` folder.
 - Use **Fiscal year 2025-2026** and **Q3** everywhere. CentHR fills in 2026-2027 and Q4 by itself on some pages, so change both. Q3 2025-2026 has no test records yet.
 - The PMS pages are in the left menu, under **Performance > PMS**.
 
@@ -21,6 +22,71 @@ A full recording of this flow, for Q2 2025-2026 (Apr, May, Jun), is in `docs/vid
 | `two.beta@pms.test` | Peer of Beta One | Step 9 |
 | `one.beta@pms.test` | Beta One, the employee | Steps 6, 10 |
 | `hr.outpost@pms.test` | HR of Outpost | Step 1 |
+
+## Set up another site
+
+The logins, the company and the fiscal year are data. They do not come with the code, so create them once on each site. Use a test site, never a live one: these logins share one password.
+
+### The quick way: one command
+
+1. Get the code of the `develop` branch, then run:
+
+   ```bash
+   bench --site <site> migrate
+   ```
+
+   This creates the roles Super HR, PMS User and PMS Line Manager.
+2. See what will be created. Nothing is saved yet:
+
+   ```bash
+   bench --site <site> execute centhr.pms.try_setup.run --kwargs "{'password': '<choose one>'}"
+   ```
+
+3. Create it:
+
+   ```bash
+   bench --site <site> execute centhr.pms.try_setup.run --kwargs "{'password': '<choose one>', 'commit': True}"
+   ```
+
+   - **You must see:** "Saved." at the end.
+
+The site needs a second company for `hr.outpost@pms.test`. The command uses the first other company it finds. To choose one, add `'other_company': '<company name>'`. Where the guide says Outpost, read that company.
+
+The command keeps what exists already. It does not change the password of a login that exists.
+
+### What it creates
+
+| Login | Roles | Employee record |
+|---|---|---|
+| `superhr@pms.test` | Super HR, HR Manager, HR User, PMS User, PMS Line Manager | None |
+| `hr.beta@pms.test` | Employee, HR Manager, HR User | Beta HR, Beta Test Co, department Beta People |
+| `lm.beta@pms.test` | Employee, PMS User, PMS Line Manager | Beta LM, Beta Test Co, department Beta Sales |
+| `one.beta@pms.test` | Employee, PMS User | Beta One, Beta Test Co, department Beta Sales, reports to Beta LM |
+| `two.beta@pms.test` | Employee, PMS User | Beta Two, Beta Test Co, department Beta Sales, reports to Beta LM |
+| `hr.outpost@pms.test` | Employee, HR Manager, HR User | Outpost HR, the other company, department Human Resources |
+
+It also creates:
+
+- the fiscal year 2025-2026 (1 April 2025 to 31 March 2026)
+- the company Beta Test Co, with its departments
+- the PMS Settings of Beta Test Co: KPI 70, 360 30, the score ranges, and Increment 10% for 70 to 100
+- the KPI UOM Count and three questions in the PMS Question Bank
+- the peer mapping: Beta One and Beta Two are each other's peer
+
+### By hand
+
+Use this to turn real people into test users, or when you cannot run commands.
+
+1. In the desk (`<your site>/app`), create the **Fiscal Year** and the **Company**.
+2. Create each **User** with the roles of the table. Untick **Send Welcome Email** and set a password.
+3. In CentHR, open **Employees** and create each employee. Create Beta LM before Beta One and Beta Two, because they report to Beta LM.
+4. In each employee, set **User ID** to the login. This link gives an HR user their company. Without it, they see no company.
+5. Do not give `superhr@pms.test` an employee record. The role Super HR opens every company.
+6. Open **PMS Settings** and add Beta Test Co with the weights, score ranges and increments.
+7. Add the KPI UOM **Count**, and at least two questions in the **PMS Question Bank**.
+8. Open **PMS Employee Relationship** and choose **Run peer mapping**.
+
+The Employee form also asks for payroll fields, such as salary structure, shift, holiday list and payable account. They must exist before step 3. The command leaves them empty, because PMS does not use them.
 
 ## Flowchart
 
