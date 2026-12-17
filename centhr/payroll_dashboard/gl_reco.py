@@ -1,5 +1,6 @@
-"""Salary Register vs GL Reco: the cycle's submitted salary slips against the accrual journal entries
-that booked them, by account, by journal entry and by employee.
+"""Salary Register vs GL Reco: the cycle's salary slips against the accrual journal entries that booked
+them, by account, by journal entry and by employee. Draft slips are in it too, as not booked yet.
+A variance is register less journal, so what is not booked is positive.
 
 The register is read the way HRMS books it: earnings and deductions that count in accounts, each on
 its component's account, and a deduction that recovers an employee advance on the advance's account.
@@ -12,6 +13,7 @@ from frappe import _
 from frappe.utils import flt
 from frappe.utils.xlsxutils import build_xlsx_response
 
+from centhr.api.payroll_run import PAYOUT_VOUCHER_TYPES
 from centhr.payroll_dashboard.scope import SLIP_FIELDS, Scope
 
 # Below this, a difference is rounding
@@ -19,6 +21,8 @@ TOLERANCE = 1
 VIEWS = ("account", "journal", "employee")
 # The rows of each view, and their status field
 VIEW_ROWS = {"account": ("accounts", "status"), "journal": ("journals", "status"), "employee": ("rows", "journal_status")}
+# The Payroll Dashboard's names for the statuses of the employee view
+PAGE_STATUSES = {"Confirmed": {"Matched"}, "Discrepancy": {"Variance", "JV variance"}}
 # What the search box looks in, per view
 SEARCH_FIELDS = {
 	"account": ("account", "components"),
@@ -50,10 +54,10 @@ EXPORT_COLUMNS = {
 		("Employee Name", "employee_name"),
 		("Department", "department"),
 		("Salary Slip", "name"),
-		("Earnings", "gross_pay"),
+		("Earnings", "earnings"),
 		("Earnings (GL)", "journal_earnings"),
 		("Earnings Variance", "earnings_variance"),
-		("Deductions", "total_deduction"),
+		("Deductions", "deductions"),
 		("Deductions (GL)", "journal_deductions"),
 		("Deductions Variance", "deductions_variance"),
 		("Net Pay", "net_pay"),
@@ -76,7 +80,8 @@ def view_rows(result: dict, view: str, status: str | None = None, search: str | 
 	key, status_field = VIEW_ROWS[view]
 	rows = result[key]
 	if status and status != "All":
-		rows = [row for row in rows if row.get(status_field) == status]
+		wanted = PAGE_STATUSES.get(status, {status})
+		rows = [row for row in rows if row.get(status_field) in wanted]
 	term = (search or "").strip().lower()
 	if term:
 		rows = [row for row in rows if any(term in str(row.get(f) or "").lower() for f in SEARCH_FIELDS[view])]
@@ -96,41 +101,69 @@ def export(scope: Scope, view: str, status: str | None = None, search: str | Non
 class GLReco:
 	def __init__(self, scope: Scope):
 		self.scope = scope
-		self.slips = [
-			slip for slip in scope.get_slips([*SLIP_FIELDS, "start_date", "end_date"]) if slip.docstatus == 1
-		]
+		self.slips = scope.get_slips([*SLIP_FIELDS, "start_date", "end_date"])
+		self.find_journals()
 		self.journals = sorted({slip.journal_entry for slip in self.slips if slip.journal_entry})
 		# The books are read without per-row checks, so only for users who may read journal entries
 		self.can_read_books = frappe.has_permission("Journal Entry", "read")
 
 	def run(self) -> dict:
-		lines = self.get_register_lines() if self.can_read_books else []
+		every_line = self.get_register_lines() if self.can_read_books else []
+		lines = [line for line in every_line if line.journal_entry]
 		gl = self.get_gl_lines() if self.can_read_books else []
 		payable = self.get_payable_accounts()
 		payable_accounts = set(payable.values())
 		accounts = self.by_account(lines, gl, payable)
 		journals = self.by_journal(lines, gl, payable_accounts)
+		rows = self.by_employee(every_line, gl, payable_accounts, journals)
 		return {
-			"summary": self.summarize(accounts, journals),
+			"summary": self.summarize(accounts, journals, rows, lines, gl, payable_accounts),
 			"accounts": accounts,
 			"journals": journals,
-			"rows": self.by_employee(lines, gl, payable_accounts, journals),
+			"rows": rows,
 			"journal_entries": self.journals,
 			"no_access": not self.can_read_books,
 		}
 
+	def find_journals(self) -> None:
+		"""A slip without a link to its journal, as imported payroll has, is booked by the accrual of its
+		payroll entry if there is one."""
+		for slip in self.slips:
+			if slip.docstatus != 1:
+				slip.journal_entry = None
+		unlinked = [slip for slip in self.slips if slip.docstatus == 1 and not slip.journal_entry and slip.payroll_entry]
+		if not unlinked:
+			return
+		# HRMS books the slips of an entry in more than one accrual when they are submitted apart. With
+		# one of them linked, a slip without a link was really left out
+		linked = {slip.payroll_entry for slip in self.slips if slip.journal_entry}
+		entries = {slip.payroll_entry for slip in unlinked} - linked
+		rows = frappe.get_all(
+			"Journal Entry",
+			filters=[
+				["Journal Entry Account", "reference_type", "=", "Payroll Entry"],
+				["Journal Entry Account", "reference_name", "in", list(entries) or [""]],
+				["docstatus", "=", 1],
+				["voucher_type", "not in", PAYOUT_VOUCHER_TYPES],
+				["user_remark", "like", "%Accrual Journal Entry%"],
+			],
+			fields=["name", "`tabJournal Entry Account`.reference_name as payroll_entry"],
+		)
+		journal_of = {row.payroll_entry: row.name for row in rows}
+		for slip in unlinked:
+			slip.journal_entry = journal_of.get(slip.payroll_entry)
+
 	# The register and the books
 
 	def get_register_lines(self) -> list:
-		"""Each slip line that HRMS books, with the account it books it to."""
-		booked = [slip.name for slip in self.slips if slip.journal_entry]
-		if not booked:
+		"""Each slip line that HRMS books, or will book, with the account it books it to."""
+		if not self.slips:
 			return []
 		lines = frappe.get_all(
 			"Salary Detail",
 			filters={
 				"parenttype": "Salary Slip",
-				"parent": ["in", booked],
+				"parent": ["in", [slip.name for slip in self.slips]],
 				"parentfield": ["in", ["earnings", "deductions"]],
 			},
 			fields=[
@@ -247,7 +280,7 @@ class GLReco:
 					"components": ", ".join(sorted(components.get(account, []))),
 					"register": flt(expected * sign, 2),
 					"gl": flt(actual * sign, 2),
-					"variance": flt((actual - expected) * sign, 2),
+					"variance": flt((expected - actual) * sign, 2),
 					"status": status(account in register, account in booked, actual - expected),
 				}
 			)
@@ -268,7 +301,7 @@ class GLReco:
 				slips[slip.journal_entry].append(slip)
 		rows = []
 		for journal in self.journals:
-			variance = flt(credited[journal] - net[journal], 2)
+			variance = flt(net[journal] - credited[journal], 2)
 			rows.append(
 				{
 					"journal_entry": journal,
@@ -287,84 +320,152 @@ class GLReco:
 		return rows
 
 	def by_employee(self, lines: list, gl: list, payable_accounts: set, journals: list) -> list[dict]:
-		"""Per slip. A journal booked per employee is compared employee by employee; one booked in a
-		single line for the run can only be checked as a whole, so its slips share its status.
+		"""Per slip: its earnings, deductions and net pay against what its journal booked for it.
 
-		Earnings and deductions are compared too, on the accounts the journal books with the
-		employee as party. HRMS names the party only on party accounts, so expense lines usually
-		have none; where the journal has no such line for a side, that side is not compared."""
-		net = defaultdict(float)
+		HRMS names the employee only on party accounts, and books the rest in one line per account. A
+		figure the journal does not name the employee for is checked for the journal as a whole: when the
+		journal booked all of it, it booked this slip's part; when not, nobody can say whose part is off.
+		A slip without a journal, such as a draft, has nothing booked for it."""
+		register = defaultdict(float)
 		for line in lines:
-			net[(line.journal_entry, line.employee)] += line.signed
-		credited = defaultdict(float)
-		# (journal, account) booked with an employee as party, outside payroll payable
-		party_accounts = set()
-		booked = {"earnings": defaultdict(float), "deductions": defaultdict(float)}
-		for line in gl:
-			if line.party_type != "Employee" or not line.party:
-				continue
-			if line.account in payable_accounts:
-				credited[(line.parent, line.party)] -= line.signed
-				continue
-			party_accounts.add((line.parent, line.account))
-			booked["earnings"][(line.parent, line.party)] += flt(line.debit)
-			booked["deductions"][(line.parent, line.party)] += flt(line.credit)
-		register = {"earnings": defaultdict(float), "deductions": defaultdict(float)}
-		compared = {"earnings": set(), "deductions": set()}
-		for line in lines:
-			if (line.journal_entry, line.account) in party_accounts:
-				register[line.parentfield][(line.journal_entry, line.employee)] += flt(line.amount)
-				compared[line.parentfield].add(line.journal_entry)
-		for side in ("earnings", "deductions"):
-			compared[side].update(journal for (journal, _party), amount in booked[side].items() if amount)
-		journal_status = {j["journal_entry"]: j for j in journals}
+			register[(line.parent, line.parentfield)] += flt(line.amount)
+		booked = EmployeeBookings(lines, gl, payable_accounts)
+		whole = JournalSides(lines, gl, payable_accounts)
+		net_of = {row["journal_entry"]: row for row in journals}
 
 		rows = []
 		for slip in self.slips:
 			row = dict(slip)
-			journal = journal_status.get(slip.journal_entry)
-			row.update(
-				journal_earnings=None, earnings_variance=None, journal_deductions=None, deductions_variance=None
-			)
-			if not slip.journal_entry:
-				row.update(journal_net=None, variance=None, journal_status="Missing JV")
-			elif journal and journal["employee_wise"]:
-				key = (slip.journal_entry, slip.employee)
-				variance = flt(credited[key] - net[key], 2)
-				variances = [variance]
-				for side in ("earnings", "deductions"):
-					if slip.journal_entry in compared[side]:
-						side_variance = flt(booked[side][key] - register[side][key], 2)
-						row[f"journal_{side}"] = booked[side][key]
-						row[f"{side}_variance"] = side_variance
-						variances.append(side_variance)
-				row.update(
-					journal_net=credited[key],
-					variance=variance,
-					journal_status="Matched" if all(abs(v) < TOLERANCE for v in variances) else "Variance",
-				)
+			if self.can_read_books:
+				row["earnings"] = flt(register[(slip.name, "earnings")], 2)
+				row["deductions"] = flt(register[(slip.name, "deductions")], 2)
 			else:
-				matched = bool(journal) and journal["status"] == "Matched"
-				row.update(journal_net=None, variance=None, journal_status="Matched" if matched else "JV variance")
+				row.update(earnings=flt(slip.gross_pay, 2), deductions=flt(slip.total_deduction, 2))
+			net = flt(row["earnings"] - row["deductions"], 2)
+			expected = {"earnings": row["earnings"], "deductions": row["deductions"], "net": net}
+			journal = net_of.get(slip.journal_entry)
+			if not slip.journal_entry:
+				found = {side: 0.0 for side in expected}
+				row["journal_status"] = "Missing JV"
+			elif not self.can_read_books:
+				found = dict.fromkeys(expected)
+				row["journal_status"] = "Not checked"
+			else:
+				found = {
+					side: booked.part_of(side, slip.journal_entry, slip.employee, amount, whole)
+					for side, amount in expected.items()
+				}
+				if journal and not journal["employee_wise"]:
+					found["net"] = net if journal["status"] == "Matched" else None
+				row["journal_status"] = self.employee_status(expected, found, journal)
+			for side, amount in found.items():
+				row[f"journal_{side}"] = amount
+			row["earnings_variance"] = difference(row["earnings"], found["earnings"])
+			row["deductions_variance"] = difference(row["deductions"], found["deductions"])
+			row["variance"] = difference(net, found["net"])
 			rows.append(row)
 		return rows
 
-	def summarize(self, accounts: list, journals: list) -> dict:
+	@staticmethod
+	def employee_status(expected: dict, found: dict, journal: dict | None) -> str:
+		if any(amount is not None and abs(expected[side] - amount) >= TOLERANCE for side, amount in found.items()):
+			return "Variance"
+		# The journal as a whole is off, and does not say for whom
+		return "JV variance" if not journal or None in found.values() else "Matched"
+
+	def summarize(self, accounts: list, journals: list, rows: list, lines: list, gl: list, payable_accounts: set) -> dict:
 		def total(side: str, field: str) -> float:
 			return flt(sum(row[field] for row in accounts if row["side"] == side), 2)
 
+		whole = JournalSides(lines, gl, payable_accounts)
+		sides = {}
+		for side in ("earnings", "deductions"):
+			register = flt(sum(row[side] for row in rows), 2)
+			booked = flt(sum(whole.booked[side].values()), 2)
+			sides.update(
+				{f"register_{side}": register, f"gl_{side}": booked, f"{side}_variance": flt(register - booked, 2)}
+			)
 		return {
+			**sides,
+			"employees": len({row["employee"] for row in rows}),
 			"register_debit": total("Debit", "register"),
 			"gl_debit": total("Debit", "gl"),
-			"debit_variance": flt(total("Debit", "gl") - total("Debit", "register"), 2),
+			"debit_variance": flt(total("Debit", "register") - total("Debit", "gl"), 2),
 			"register_credit": total("Credit", "register"),
 			"gl_credit": total("Credit", "gl"),
-			"credit_variance": flt(total("Credit", "gl") - total("Credit", "register"), 2),
+			"credit_variance": flt(total("Credit", "register") - total("Credit", "gl"), 2),
 			"journals": len(journals),
 			"matched_journals": sum(j["status"] == "Matched" for j in journals),
 			"accounts_with_variance": sum(row["status"] != "Matched" for row in accounts),
 			"missing": sum(1 for slip in self.slips if not slip.journal_entry),
+			# A draft is booked once it is submitted; a submitted slip should have been already
+			"unbooked": sum(1 for slip in self.slips if slip.docstatus == 1 and not slip.journal_entry),
 		}
+
+
+class EmployeeBookings:
+	"""What the journals booked with the employee as party, per (journal, employee)."""
+
+	def __init__(self, lines: list, gl: list, payable_accounts: set):
+		self.booked = {side: defaultdict(float) for side in ("earnings", "deductions", "net")}
+		# Journals that name employees on every account of a side; a side booked only in part per
+		# employee, such as just the advance recoveries, cannot be compared with the whole of it
+		accounts = {"earnings": defaultdict(set), "deductions": defaultdict(set)}
+		for line in lines:
+			accounts[line.parentfield][line.journal_entry].add(line.account)
+		named = defaultdict(set)
+		for line in gl:
+			if line.party_type != "Employee" or not line.party:
+				continue
+			key = (line.parent, line.party)
+			if line.account in payable_accounts:
+				self.booked["net"][key] -= line.signed
+				continue
+			named[line.parent].add(line.account)
+			self.booked["earnings"][key] += flt(line.debit)
+			self.booked["deductions"][key] += flt(line.credit)
+		self.named = {
+			side: {journal for journal, used in by_journal.items() if used and used <= named[journal]}
+			for side, by_journal in accounts.items()
+		}
+
+	def part_of(self, side: str, journal: str, employee: str, expected: float, whole: "JournalSides") -> float | None:
+		"""What the journal booked for the employee; None when only the whole journal is known to be off."""
+		if side == "net" or journal in self.named[side]:
+			return flt(self.booked[side][(journal, employee)], 2)
+		return expected if whole.agrees(side, journal) else None
+
+
+class JournalSides:
+	"""Per journal: the earnings and the deductions it booked, on the accounts of its slips' components,
+	against those of the slips."""
+
+	def __init__(self, lines: list, gl: list, payable_accounts: set):
+		self.register = {"earnings": defaultdict(float), "deductions": defaultdict(float)}
+		self.booked = {"earnings": defaultdict(float), "deductions": defaultdict(float)}
+		expense_accounts = set()
+		for line in lines:
+			self.register[line.parentfield][line.journal_entry] += flt(line.amount)
+			if line.parentfield == "earnings":
+				expense_accounts.add((line.journal_entry, line.account))
+		for line in gl:
+			if (line.parent, line.account) in expense_accounts:
+				self.booked["earnings"][line.parent] += line.signed
+			elif line.account not in payable_accounts:
+				self.booked["deductions"][line.parent] -= line.signed
+		# A deduction booked to an expense account, such as a correction of the pay, lowers the debit
+		for line in lines:
+			if line.parentfield == "deductions" and (line.journal_entry, line.account) in expense_accounts:
+				self.booked["earnings"][line.journal_entry] += flt(line.amount)
+				self.booked["deductions"][line.journal_entry] += flt(line.amount)
+
+	def agrees(self, side: str, journal: str) -> bool:
+		return abs(self.register[side][journal] - self.booked[side][journal]) < TOLERANCE
+
+
+def difference(register: float, booked: float | None) -> float | None:
+	"""Register less journal: what is not booked is a positive variance."""
+	return None if booked is None else flt(register - booked, 2)
 
 
 def status(in_register: bool, in_books: bool, difference: float) -> str:

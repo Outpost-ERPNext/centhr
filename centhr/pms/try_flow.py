@@ -315,6 +315,7 @@ class Flow:
 		)
 		row = next((r for r in setup.departments if r.department == self.department), None)
 		if row and row.superior and row.peers:
+			setup.submit_departments([self.department])
 			say(f"  {self.department} is in the 360 review of {self.quarter} already")
 			return
 		values = {"department": self.department, "superior": 1, "peers": 1, **WEIGHTS}
@@ -323,6 +324,7 @@ class Flow:
 		else:
 			setup.append("departments", values)
 		setup.save()
+		setup.submit_departments([self.department])
 		say(f"  {self.department} reviewed by line manager (60%) and peers (40%) in {setup.name}")
 
 	# 7 and 8. Questionnaires

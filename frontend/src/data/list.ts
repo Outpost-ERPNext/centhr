@@ -68,10 +68,11 @@ export interface ListState {
 	pageSize: number
 }
 
+type ListFields = (string | Record<string, string | string[]>)[]
 interface DocListOptions {
 	doctype: string
 	/** A function when the fields depend on something loaded first (see `ready`). */
-	fields: string[] | (() => string[])
+	fields: ListFields | (() => ListFields)
 	/** Awaited before the first query, for example field permissions. */
 	ready?: Promise<unknown>
 	/** Fields searched with LIKE when the user types in the search box. */

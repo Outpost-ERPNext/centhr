@@ -2,10 +2,10 @@
 	<div class="flex flex-col gap-3 px-5 pt-3">
 		<div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
 			<!-- The arrows compare with the cycle before this one, whose figure is underneath -->
-			<StatCard icon="lucide-users" label="Total headcount" :value="formatNumber(totals.headcount)" :change="change(totals.headcount, previous.headcount)" :sub="lastCycle(formatNumber(previous.headcount))" :loading="loading" />
-			<StatCard icon="lucide-banknote" label="Total gross pay" :value="money(totals.gross_pay)" :change="change(totals.gross_pay, previous.gross_pay)" :sub="lastCycle(money(previous.gross_pay))" tone="blue" :loading="loading" />
-			<StatCard icon="lucide-circle-minus" label="Total deductions" :value="money(totals.total_deduction)" :change="change(totals.total_deduction, previous.total_deduction)" :sub="lastCycle(money(previous.total_deduction))" tone="amber" :loading="loading" />
-			<StatCard icon="lucide-wallet" label="Total net pay" :value="money(totals.net_pay)" :change="change(totals.net_pay, previous.net_pay)" :sub="lastCycle(money(previous.net_pay))" tone="green" :loading="loading" />
+			<StatCard compact icon="lucide-users" label="Total headcount" :value="formatNumber(totals.headcount)" :change="change(totals.headcount, previous.headcount)" :sub="lastCycle(formatNumber(previous.headcount))" :loading="loading" />
+			<StatCard compact icon="lucide-banknote" label="Total gross pay" :value="money(totals.gross_pay)" :change="change(totals.gross_pay, previous.gross_pay)" :sub="lastCycle(money(previous.gross_pay))" tone="blue" :loading="loading" />
+			<StatCard compact neutral-change icon="lucide-circle-minus" label="Total deductions" :value="money(totals.total_deduction)" :change="change(totals.total_deduction, previous.total_deduction)" :sub="lastCycle(money(previous.total_deduction))" tone="amber" :loading="loading" />
+			<StatCard compact icon="lucide-wallet" label="Total net pay" :value="money(totals.net_pay)" :change="change(totals.net_pay, previous.net_pay)" :sub="lastCycle(money(previous.net_pay))" tone="green" :loading="loading" />
 		</div>
 
 		<!-- Check-ins that never became attendance: payroll does not pay those days until they do -->
@@ -246,7 +246,8 @@ const exporting = ref(false)
 
 const totals = computed(() => data.value?.totals || EMPTY)
 const previous = computed(() => data.value?.previous || EMPTY)
-const currency = computed(() => data.value?.slips[0]?.currency)
+// The totals are in the company's currency, also when some salaries are paid in another
+const currency = computed(() => data.value?.totals.currency || data.value?.slips[0]?.currency)
 const money = (v: number) => formatCurrency(v, currency.value)
 const lastCycle = (value: string) => {
 	const before = data.value?.previous

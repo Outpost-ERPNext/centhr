@@ -325,7 +325,7 @@ async function bulk(action: "submit" | "cancel") {
 		if (failed?.length) toast.warning(`${done} done, ${failed.length} could not be ${action === "submit" ? "submitted" : "cancelled"}`)
 		else toast.success(`${done} record${done === 1 ? "" : "s"} ${action === "submit" ? "submitted" : "cancelled"}`)
 		selected.value = []
-		await Promise.all([list.reload(), loadCounts()])
+		await list.reload()
 	} catch {
 		// Shown by the api helper
 	} finally {
@@ -354,7 +354,6 @@ function setPeriodDate(key: "date_from" | "date_to", value: string) {
 }
 function onMarked() {
 	list.reload()
-	loadCounts()
 }
 
 const columns: Column[] = [

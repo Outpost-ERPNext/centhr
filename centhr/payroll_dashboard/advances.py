@@ -48,13 +48,7 @@ def get_pending_advances(scope: Scope) -> list:
 		order_by="posting_date asc",
 		limit_page_length=0,
 	)
-	recovering = set(
-		frappe.get_all(
-			"Additional Salary",
-			filters={"ref_doctype": "Employee Advance", "ref_docname": ["in", [r.name for r in rows] or [""]], "docstatus": ["<", 2]},
-			pluck="ref_docname",
-		)
-	)
+	scheduled = get_scheduled_amounts([row.name for row in rows])
 	# HRMS's pending_amount is what is still to be paid out, not what is still to be settled
 	rows = [row for row in rows if outstanding(row) > 0]
 	for row in rows:
@@ -63,8 +57,28 @@ def get_pending_advances(scope: Scope) -> list:
 		row.recovered_amount = flt(row.claimed_amount) + flt(row.return_amount)
 		row.overdue = is_due(row, scope.to_date)
 		row.due_status = due_status(row, scope)
-		row.recovery_scheduled = row.name in recovering
+		row.scheduled_amount = scheduled.get(row.name, 0.0)
+		row.recovery_scheduled = row.scheduled_amount > 0
+		# What another deduction may still take
+		row.recoverable_amount = max(flt(row.pending_amount - row.scheduled_amount, 2), 0.0)
 	return rows
+
+
+def get_scheduled_amounts(advances: list[str]) -> dict[str, float]:
+	"""Advance -> what salary deductions that payroll has not taken yet will recover of it. A deduction on
+	a submitted slip is done: it counts as a return on the advance, and what is left can be recovered
+	again, such as in the next cycle."""
+	deductions = frappe.get_all(
+		"Additional Salary",
+		filters={"ref_doctype": "Employee Advance", "ref_docname": ["in", advances or [""]], "docstatus": ["<", 2]},
+		fields=["name", "ref_docname", "amount"],
+	)
+	add_salary_slips(deductions)
+	amounts: dict[str, float] = {}
+	for deduction in deductions:
+		if not deduction.slip_submitted:
+			amounts[deduction.ref_docname] = amounts.get(deduction.ref_docname, 0.0) + flt(deduction.amount)
+	return amounts
 
 
 DEDUCTION_FIELDS = [
@@ -117,7 +131,8 @@ def deduction_kind(deduction) -> str:
 
 
 def add_salary_slips(deductions: list, scope: Scope | None = None) -> None:
-	"""`salary_slip` on each deduction: the slip that took it off the salary, once there is one.
+	"""`salary_slip` on each deduction: the slip that took it off the salary, once there is one, and
+	`slip_submitted`, whether that slip is final.
 	A recurring deduction is on a slip in every cycle, so with a `scope` only that cycle's slip counts."""
 	lines = frappe.get_all(
 		"Salary Detail",
@@ -126,7 +141,7 @@ def add_salary_slips(deductions: list, scope: Scope | None = None) -> None:
 			"additional_salary": ["in", [d.name for d in deductions] or [""]],
 			"docstatus": ["<", 2],
 		},
-		fields=["additional_salary", "parent"],
+		fields=["additional_salary", "parent", "docstatus"],
 	)
 	if scope and lines:
 		in_cycle = set(
@@ -134,16 +149,17 @@ def add_salary_slips(deductions: list, scope: Scope | None = None) -> None:
 				"Salary Slip",
 				filters={
 					"name": ["in", [line.parent for line in lines]],
-					"start_date": ["<=", scope.to_date],
-					"end_date": [">=", scope.from_date],
+					**scope.ending_filter,
 				},
 				pluck="name",
 			)
 		)
 		lines = [line for line in lines if line.parent in in_cycle]
-	slip_of = {line.additional_salary: line.parent for line in lines}
+	slip_of = {line.additional_salary: line for line in lines}
 	for deduction in deductions:
-		deduction.salary_slip = slip_of.get(deduction.name)
+		line = slip_of.get(deduction.name)
+		deduction.salary_slip = line.parent if line else None
+		deduction.slip_submitted = bool(line and line.docstatus == 1)
 
 
 def add_deduction(
@@ -192,12 +208,14 @@ def add_deduction(
 
 def recover_advance(advance: str, salary_component: str, payroll_date: str, amount: float | None = None) -> str:
 	"""Deducts the advance from the employee's salary, as the Employee Advance form does: all that is
-	unrecovered, or `amount` of it. The deduction is linked to the advance, so it counts as a return."""
+	unrecovered and not scheduled yet, or `amount` of it. The deduction is linked to the advance, so it counts as a return."""
 	doc = frappe.get_doc("Employee Advance", advance)
 	doc.check_permission("read")
 	if not doc.repay_unclaimed_amount_from_salary:
 		frappe.throw(_("Tick Repay Unclaimed Amount from Salary on {0} to recover it through payroll.").format(advance))
-	unrecovered = outstanding(doc)
+	unrecovered = flt(outstanding(doc) - get_scheduled_amounts([advance]).get(advance, 0), 2)
+	if unrecovered <= 0:
+		frappe.throw(_("Everything that is unrecovered of {0} is settled or scheduled already.").format(advance))
 	amount = unrecovered if amount is None else flt(amount)
 	if amount <= 0 or amount > unrecovered:
 		frappe.throw(
@@ -229,8 +247,8 @@ def is_due(advance, cycle_end) -> bool:
 def recover_overdue_advances(company: str, cycle_end, force: bool = False) -> list[str]:
 	"""Schedules every overdue advance of the company for deduction in the cycle that ends on
 	`cycle_end`. Runs when payroll is generated for a company that recovers advances in payroll, or
-	with `force` from the Advances tab. Advances with a claim still in approval, and those already
-	scheduled, are skipped. Returns the Additional Salary records created."""
+	with `force` from the Advances tab. Advances with a claim still in approval are skipped, and so are
+	those with a deduction payroll has not taken yet: HR may have lowered it on purpose. Returns the Additional Salary records created."""
 	from centhr.iou import settings as iou_settings
 	from centhr.iou.claim import claims_in_approval
 
@@ -247,13 +265,7 @@ def recover_overdue_advances(company: str, cycle_end, force: bool = False) -> li
 		return []
 
 	names = [row.name for row in due]
-	skipped = set(claims_in_approval(names)) | set(
-		frappe.get_all(
-			"Additional Salary",
-			filters={"ref_doctype": "Employee Advance", "ref_docname": ["in", names], "docstatus": ["<", 2]},
-			pluck="ref_docname",
-		)
-	)
+	skipped = set(claims_in_approval(names)) | set(get_scheduled_amounts(names))
 	component = iou_settings.salary_component()
 	return [
 		create_salary_recovery(
@@ -302,10 +314,12 @@ def get_advance_details(name: str, scope: Scope | None = None) -> dict:
 		filters={"employee_advance": name, "parenttype": "Expense Claim", "docstatus": ["<", 2]},
 		fields=["parent", "allocated_amount", "docstatus"],
 	)
+	scheduled = flt(sum(flt(d.amount) for d in deductions if not d.slip_submitted), 2)
 	return {
 		**{field: doc.get(field) for field in ADVANCE_FIELDS},
 		"outstanding_amount": outstanding(doc),
-		"recovery_scheduled": bool(deductions),
+		"recovery_scheduled": scheduled > 0,
+		"recoverable_amount": max(flt(outstanding(doc) - scheduled, 2), 0.0),
 		"deductions": deductions,
 		"claims": claims,
 		"due_status": due_status(doc, scope),
@@ -331,8 +345,9 @@ def recovery_note(advance, deductions: list, scope: Scope | None) -> str:
 
 	if outstanding(advance) <= 0:
 		return _("Settled in full; nothing is left to recover.")
-	if deductions:
-		latest = deductions[-1]
+	waiting = [d for d in deductions if not d.get("slip_submitted")]
+	if waiting:
+		latest = waiting[-1]
 		if latest.salary_slip:
 			return _("Deducted on salary slip {0}.").format(latest.salary_slip)
 		return _("A deduction is scheduled for {0}.").format(frappe.format(latest.payroll_date, "Date"))

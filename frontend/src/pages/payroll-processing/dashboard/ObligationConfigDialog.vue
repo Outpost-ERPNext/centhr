@@ -148,7 +148,7 @@ const RULE_TONES: Record<string, Tone> = { Monthly: "green", Quarterly: "blue", 
 
 /** Set up the statutory obligations of the company without leaving the dashboard. What a user may do
  * here follows their rights on Statutory Obligation. */
-const props = defineProps<{ company: string }>()
+const props = defineProps<{ company: string; /** Opens the form with these values in place of the list. */ suggestion?: Record<string, any> | null }>()
 const emit = defineEmits<{ changed: [] }>()
 const open = defineModel<boolean>("open", { default: false })
 
@@ -182,6 +182,7 @@ const workingDays = computed(() => editing.value?.frequency === "Monthly" && edi
 watch(open, (value) => {
 	if (!value) return
 	editing.value = null
+	if (props.suggestion) add({ ...props.suggestion })
 	reload()
 })
 

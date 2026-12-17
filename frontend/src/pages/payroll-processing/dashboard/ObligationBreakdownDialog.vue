@@ -4,12 +4,12 @@
 			<p class="text-ch-ink-2">
 				Schedule period: <span class="font-medium text-ch-ink">{{ formatDate(breakdown.from_date) }} to {{ formatDate(breakdown.to_date) }}</span>
 			</p>
-			<div class="grid grid-cols-2 gap-2 lg:grid-cols-5">
-				<StatCard label="From salary slips" :value="money(breakdown.total)" />
-				<StatCard label="Booked without a slip" :value="money(breakdown.difference)" :tone="breakdown.difference ? 'amber' : undefined" />
-				<StatCard label="Payable in the period" :value="money(breakdown.payable)" />
-				<StatCard label="Contributing employees" :value="formatNumber(breakdown.employees)" />
-				<StatCard label="Avg / employee" :value="money(breakdown.employees ? breakdown.total / breakdown.employees : 0)" />
+			<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+				<StatCard compact label="From salary slips" :value="money(breakdown.total)" />
+				<StatCard compact label="Booked without a slip" :value="money(breakdown.difference)" :tone="breakdown.difference ? 'amber' : undefined" />
+				<StatCard compact label="Payable in the period" :value="money(breakdown.payable)" />
+				<StatCard compact label="Contributing employees" :value="formatNumber(breakdown.employees)" />
+				<StatCard compact label="Avg / employee" :value="money(breakdown.employees ? breakdown.total / breakdown.employees : 0)" />
 			</div>
 			<div v-if="breakdown.difference && breakdown.direct_entries.length" class="flex flex-wrap items-center gap-1.5">
 				<span class="text-ch-ink-3">Booked without a slip by</span>
@@ -67,7 +67,9 @@
 							</td>
 							<td class="px-3 py-1.5">
 								<div class="flex flex-col">
-									<RouterLink v-for="slip in row.salary_slips" :key="slip" :to="routeFor('Salary Slip', slip)!" class="text-ch-primary hover:underline">{{ slip }}</RouterLink>
+									<button v-for="slip in row.salary_slips" :key="slip" type="button" class="flex items-center gap-1 text-left text-ch-primary hover:underline" title="View the salary slip" @click="slipShown = slip">
+										{{ slip }} <span class="lucide-eye size-3 shrink-0" aria-hidden="true" />
+									</button>
 								</div>
 							</td>
 							<td v-for="component in breakdown.components" :key="component" class="px-3 py-1.5 text-right tabular-nums">{{ money(row.components[component] || 0) }}</td>
@@ -85,6 +87,7 @@
 		</div>
 		<div v-else class="flex justify-center py-10"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
 	</Dialog>
+	<SalarySlipQuickView :name="slipShown" readonly @close="slipShown = null" />
 </template>
 
 <script setup lang="ts">
@@ -93,7 +96,7 @@ import { Button, Dialog, LoadingIndicator } from "frappe-ui"
 import StatCard from "@/components/StatCard.vue"
 import { exportObligationBreakdown, getObligationBreakdown, type Obligation, type ObligationBreakdown, type Scope, type Voucher } from "@/data/payrollDashboard"
 import { formatCurrency, formatDate, formatNumber } from "@/utils/format"
-import { routeFor } from "@/utils/routes"
+import SalarySlipQuickView from "../SalarySlipQuickView.vue"
 
 /** Who an obligation's liability of the cycle comes from, by the salary components booked to its account. */
 const props = defineProps<{ scope: Scope; obligation: Obligation | null }>()
@@ -102,6 +105,7 @@ defineEmits<{ close: [] }>()
 const breakdown = ref<ObligationBreakdown | null>(null)
 const exporting = ref(false)
 const search = ref("")
+const slipShown = ref<string | null>(null)
 const shownRows = computed(() => {
 	const term = search.value.trim().toLowerCase()
 	const rows = breakdown.value?.rows || []

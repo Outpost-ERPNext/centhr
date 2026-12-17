@@ -18,39 +18,20 @@
 		<SalaryBreakdownView v-if="view === 'breakdown'" :scope="scope" class="pb-4" />
 
 		<div v-else-if="SLIP_VIEWS.includes(view)" class="grid grid-cols-2 gap-2 lg:grid-cols-4">
-			<StatCard label="Gross pay cost" :value="money(data?.totals?.gross_pay || 0)" :loading="loading" />
-			<StatCard label="Total deductions" :value="money(data?.totals?.total_deduction || 0)" tone="amber" :loading="loading" />
-			<StatCard label="Net payable" :value="money(data?.totals?.net_pay || 0)" tone="green" :loading="loading" />
-			<StatCard label="Slips analysed" :value="formatNumber(data?.totals?.headcount || 0)" tone="blue" :loading="loading" />
+			<StatCard compact label="Gross pay cost" :value="money(data?.totals?.gross_pay || 0)" :loading="loading" />
+			<StatCard compact label="Total deductions" :value="money(data?.totals?.total_deduction || 0)" tone="amber" :loading="loading" />
+			<StatCard compact label="Net payable" :value="money(data?.totals?.net_pay || 0)" tone="green" :loading="loading" />
+			<StatCard compact label="Slips analysed" :value="formatNumber(data?.totals?.slips || 0)" tone="blue" :loading="loading" />
 		</div>
 
 		<template v-if="view === 'journal' && data?.summary">
 			<p v-if="data.no_access" class="rounded-4 bg-ch-amber-bg px-3 py-2 text-[13px] text-ch-amber-ink">
 				Reading the books needs access to journal entries, so only the salary register shows.
 			</p>
-			<div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
-				<StatCard
-					label="Journal entries matched"
-					:value="`${data.summary.matched_journals} / ${data.summary.journals}`"
-					:tone="data.summary.matched_journals === data.summary.journals ? 'green' : 'red'"
-					:sub="data.summary.journals ? `${data.summary.accounts_with_variance} accounts with a variance` : 'No accrual booked yet'"
-				/>
-				<StatCard label="Debits: register" :value="money(data.summary.register_debit)" sub="Earnings HRMS books to the ledger" />
-				<StatCard label="Debits: GL" :value="money(data.summary.gl_debit)" tone="blue" />
-				<StatCard label="Debit variance" :value="money(data.summary.debit_variance)" :tone="Math.abs(data.summary.debit_variance) >= 1 ? 'red' : 'green'" />
-				<StatCard
-					label="Slips without a JV"
-					:value="`${data.summary.missing}`"
-					:tone="data.summary.missing ? 'amber' : 'green'"
-					sub="Submitted, not booked by an accrual"
-				/>
-				<StatCard label="Credits: register" :value="money(data.summary.register_credit)" sub="Deductions and net pay payable" />
-				<StatCard label="Credits: GL" :value="money(data.summary.gl_credit)" tone="amber" />
-				<StatCard label="Credit variance" :value="money(data.summary.credit_variance)" :tone="Math.abs(data.summary.credit_variance) >= 1 ? 'red' : 'green'" />
-			</div>
+			<RecoSummary :summary="data.summary" :currency="recoCurrency" />
 			<div class="flex flex-wrap items-center gap-2">
 				<SegmentedTabs v-model="recoView" :tabs="RECO_VIEWS" />
-				<SegmentedTabs v-if="recoView === 'employee'" v-model="journalFilter" :tabs="JOURNAL_FILTERS.map((f) => ({ label: f, value: f, count: journalCounts[f] }))" />
+				<SegmentedTabs v-if="recoView === 'employee'" v-model="journalFilter" :tabs="JOURNAL_FILTERS.map((f) => ({ ...f, count: journalCounts[f.value] }))" />
 				<div class="ml-auto flex items-center gap-2">
 					<Button size="sm" icon-left="lucide-file-spreadsheet" label="Export (Excel)" :disabled="!rows.length" :loading="exporting" @click="exportReco" />
 					<Button size="sm" icon-left="lucide-external-link" label="Open report" tooltip="Salary Register vs GL in Desk, for any dates" @click="openReport" />
@@ -72,7 +53,7 @@
 			:error="error"
 			empty-icon="lucide-chart-column"
 			:empty-message="search && searchable ? 'No row matches the search' : 'No salary slips in this cycle'"
-			min-width="1000px"
+			:min-width="view === 'journal' && recoView === 'employee' ? '1150px' : '1000px'"
 			@row-click="(row) => (view === 'employee' || recoView === 'employee') && (quickView = row.name)"
 		>
 			<template #cell-journal_entry="{ row }">
@@ -88,16 +69,19 @@
 				</a>
 				<span v-else class="text-ch-ink-3">—</span>
 			</template>
-			<template #cell-salary_slip="{ row }">
-				<a
-					:href="`/desk/salary-slip/${encodeURIComponent(row.name)}`"
-					target="_blank"
-					class="text-ch-primary hover:underline"
-					:title="`Open salary slip ${row.name}`"
-					@click.stop
-				>
-					{{ row.name }}
-				</a>
+			<template #cell-documents="{ row }">
+				<div class="flex min-w-0 flex-col text-[12px] leading-[18px]">
+					<a :href="`/desk/salary-slip/${encodeURIComponent(row.name)}`" target="_blank" class="truncate text-ch-primary hover:underline" :title="`Open salary slip ${row.name}`" @click.stop>
+						<span class="text-ch-ink-3">SLIP</span> {{ row.name }}
+					</a>
+					<a v-if="row.journal_entry" :href="`/desk/journal-entry/${encodeURIComponent(row.journal_entry)}`" target="_blank" class="truncate text-ch-primary hover:underline" :title="`Open journal entry ${row.journal_entry}`" @click.stop>
+						<span class="text-ch-ink-3">JV</span> {{ row.journal_entry }}
+					</a>
+				</div>
+			</template>
+			<template v-for="field in VARIANCES" :key="field" #[`cell-${field}`]="{ row }">
+				<span v-if="row[field] === null || row[field] === undefined" class="text-ch-ink-3">—</span>
+				<span v-else class="rounded-3 px-1.5 py-0.5 font-medium" :class="Math.abs(row[field]) < 1 ? 'bg-ch-green-bg text-ch-green-ink' : 'bg-ch-red-bg text-ch-red-ink'">{{ formatCurrency(row[field], row.currency) }}</span>
 			</template>
 			<template #cell-employee_name="{ row }">
 				<EmployeeCell :employee="row.employee" :name="row.employee_name" />
@@ -114,7 +98,7 @@
 				<StatusBadge :tone="row.type === 'Earning' ? 'green' : 'red'" :status="row.type" />
 			</template>
 			<template #cell-journal_status="{ row }">
-				<StatusBadge pill :tone="JOURNAL_TONES[row.journal_status]" :status="row.journal_status" />
+				<StatusBadge pill :tone="JOURNAL_TONES[row.journal_status]" :status="journalLabel(row)" :title="journalNote(row)" />
 			</template>
 			<template #cell-status="{ row }">
 				<StatusBadge pill :tone="JOURNAL_TONES[row.status]" :status="row.status" />
@@ -134,6 +118,7 @@ import StatCard from "@/components/StatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import SalarySlipQuickView from "../SalarySlipQuickView.vue"
 import EmployeeCell from "./EmployeeCell.vue"
+import RecoSummary from "./RecoSummary.vue"
 import SalaryBreakdownView from "./SalaryBreakdownView.vue"
 import { cycleLabel } from "@/data/payroll"
 import { exportGlReco, getAnalytics, useTabData, type Scope } from "@/data/payrollDashboard"
@@ -146,14 +131,23 @@ const quickView = ref<string | null>(null)
 
 // Views that read the cycle's salary slips, with their totals above them
 const SLIP_VIEWS = ["department", "component", "employee"]
-// The register against the books by GL account, by accrual journal entry, or slip by slip
+// The register against the books slip by slip, by GL account or by accrual journal entry
 const RECO_VIEWS = [
+	{ label: "By employee", value: "employee" },
 	{ label: "By account", value: "account" },
 	{ label: "By journal entry", value: "journal" },
-	{ label: "By employee", value: "employee" },
 ]
+const VARIANCES = ["earnings_variance", "deductions_variance"]
 const CYCLE_CHOICES = ["3", "6", "12", "24"].map((n) => ({ label: `${n} cycles`, value: n }))
-const JOURNAL_FILTERS = ["All", "Matched", "Variance", "JV variance", "Missing JV"]
+// A slip off on its own, and one whose journal is off as a whole, are both discrepancies
+const JOURNAL_FILTERS = [
+	{ label: "All", value: "All" },
+	{ label: "Confirmed", value: "Confirmed" },
+	{ label: "Discrepancies", value: "Discrepancy" },
+	{ label: "Missing JV", value: "Missing JV" },
+]
+const JOURNAL_LABELS: Record<string, string> = { Matched: "Confirmed", Variance: "Discrepancy", "JV variance": "Discrepancy" }
+const journalLabel = (row: Record<string, any>) => JOURNAL_LABELS[row.journal_status] || row.journal_status
 const JOURNAL_TONES: Record<string, Tone> = { Matched: "green", Variance: "red", "JV variance": "red", "Missing JV": "amber", "Not in GL": "amber", "Only in GL": "amber" }
 // What the search box looks in, per view (the reco's by its own view)
 const SEARCH_FIELDS: Record<string, string[]> = {
@@ -166,7 +160,7 @@ const SEARCH_FIELDS: Record<string, string[]> = {
 }
 
 const view = ref("breakdown")
-const recoView = ref("account")
+const recoView = ref("employee")
 const journalFilter = ref("All")
 const cycles = ref("6")
 const search = ref("")
@@ -194,7 +188,7 @@ watch(view, () => {
 watch(cycles, reload)
 watch(recoView, () => (search.value = ""))
 watch(data, (value) => {
-	if (view.value === "journal" && value?.summary) journalIssues.value = value.summary.accounts_with_variance + value.summary.missing
+	if (view.value === "journal" && value?.summary) journalIssues.value = value.summary.accounts_with_variance + value.summary.unbooked
 })
 watch(
 	() => [props.scope.company, props.scope.from, props.scope.to],
@@ -203,8 +197,15 @@ watch(
 
 const money = (v: number) => formatCurrency(v)
 const journalCounts = computed(() =>
-	Object.fromEntries(JOURNAL_FILTERS.map((f) => [f, (data.value?.rows || []).filter((r: any) => f === "All" || r.journal_status === f).length]))
+	Object.fromEntries(JOURNAL_FILTERS.map(({ value }) => [value, (data.value?.rows || []).filter((r: any) => value === "All" || journalLabel(r) === value).length]))
 )
+
+const recoCurrency = computed(() => data.value?.rows?.[0]?.currency)
+function journalNote(row: Record<string, any>) {
+	if (row.journal_status === "Missing JV") return row.docstatus ? "Submitted, but no accrual journal booked it" : "A draft slip is booked once it is submitted"
+	if (row.journal_status === "JV variance") return "The journal as a whole differs from its slips, and does not say for which employee"
+	return undefined
+}
 
 const searchable = computed(() => [...SLIP_VIEWS, "journal"].includes(view.value))
 const searchFields = computed(() => SEARCH_FIELDS[view.value === "journal" ? (recoView.value === "employee" ? "reco_employee" : recoView.value) : view.value] || [])
@@ -217,7 +218,7 @@ const sourceRows = computed<Record<string, any>[]>(() => {
 const rows = computed(() => {
 	const term = search.value.trim().toLowerCase()
 	const list = sourceRows.value
-		.filter((r) => view.value !== "journal" || recoView.value !== "employee" || journalFilter.value === "All" || r.journal_status === journalFilter.value)
+		.filter((r) => view.value !== "journal" || recoView.value !== "employee" || journalFilter.value === "All" || journalLabel(r) === journalFilter.value)
 		.filter((r) => !term || !searchable.value || searchFields.value.some((key) => String(r[key] ?? "").toLowerCase().includes(term)))
 	// Shares are of the whole cycle, whatever the search shows
 	const all = sourceRows.value
@@ -241,13 +242,13 @@ function shareOf(row: Record<string, any>, totalGross: number, peakGross: number
 }
 
 const amount = (label: string, key: string): Column => ({ key, label, width: "minmax(120px,1fr)", align: "right", format: (v, r) => (v === null || v === undefined ? "—" : formatCurrency(v, r.currency)) })
+// Six amounts, a status and the documents share one line in the reco
+const narrow = (label: string, key: string): Column => ({ ...amount(label, key), width: `minmax(${label.length > 18 ? 122 : 108}px,1fr)` })
 const count = (label: string, key: string): Column => ({ key, label, width: "100px", align: "right", format: (v) => formatNumber(v) })
 const share = (label = "Share of total"): Column => ({ key: "share", label, width: "minmax(160px,1.4fr)" })
 const employee: Column = { key: "employee_name", label: "Employee", width: "minmax(200px,1.8fr)", class: "font-medium" }
 
 const recoStatus: Column = { key: "journal_status", label: "Status", width: "120px" }
-// Earnings and deductions are compared only where the journal books them per employee
-const comparesSides = computed(() => (data.value?.rows || []).some((r: any) => r.journal_earnings != null || r.journal_deductions != null))
 const recoColumns = computed<Record<string, Column[]>>(() => ({
 	account: [
 		{ key: "account", label: "GL account", width: "minmax(200px,1.6fr)", class: "font-medium" },
@@ -268,18 +269,15 @@ const recoColumns = computed<Record<string, Column[]>>(() => ({
 		{ ...recoStatus, key: "status" },
 	],
 	employee: [
-		employee,
-		{ key: "pay_period", label: "Pay period", width: "minmax(130px,1fr)", format: (_, r) => (r.start_date ? cycleLabel(r.start_date, r.end_date) : "") },
-		amount("Earnings", "gross_pay"),
-		...(comparesSides.value ? [amount("Earnings (GL)", "journal_earnings"), amount("Earnings variance", "earnings_variance")] : []),
-		amount("Deductions", "total_deduction"),
-		...(comparesSides.value ? [amount("Deductions (GL)", "journal_deductions"), amount("Deductions variance", "deductions_variance")] : []),
-		amount("Net pay", "net_pay"),
-		amount("Payable (GL)", "journal_net"),
-		amount("Variance", "variance"),
-		{ key: "salary_slip", label: "Salary slip", width: "minmax(150px,1.1fr)" },
-		{ key: "journal_entry", label: "Journal entry", width: "minmax(140px,1.1fr)" },
-		recoStatus,
+		{ ...employee, width: "minmax(140px,1.6fr)" },
+		narrow("Salary earnings", "earnings"),
+		narrow("Journal expense", "journal_earnings"),
+		narrow("Earnings variance", "earnings_variance"),
+		narrow("Salary deductions", "deductions"),
+		narrow("Journal provisions", "journal_deductions"),
+		narrow("Deductions variance", "deductions_variance"),
+		{ key: "journal_status", label: "Journal status", width: "112px" },
+		{ key: "documents", label: "Linked documents", width: "minmax(150px,1.6fr)" },
 	],
 }))
 

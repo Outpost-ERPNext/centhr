@@ -8,24 +8,22 @@
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 		<DashboardFilters v-if="filters && filtersShown" v-model="filters" />
-		<p class="px-5 pb-2.5 text-[12.5px] text-ch-ink-3" :class="{ 'pt-2.5': !filtersShown }">Overview of employee KPI performance.</p>
-
-		<div class="mb-3 flex shrink-0 flex-wrap gap-3 px-5">
+		<div class="mb-2 flex shrink-0 flex-wrap gap-2 px-5" :class="{ 'pt-2.5': !filtersShown }">
 			<ScoreStatCard v-for="card in cards" :key="card.title" v-bind="card" trend :loading="loading" />
 		</div>
 
-		<div class="mb-3 flex shrink-0 flex-wrap items-stretch gap-3 px-5">
-			<section class="min-w-0 flex-[3_1_480px] rounded-[10px] border border-ch-line bg-ch-surface px-4 py-3">
+		<div class="mb-2 flex shrink-0 flex-wrap items-stretch gap-2 px-5">
+			<section class="min-w-0 flex-[3_1_480px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
 				<header class="mb-1 flex items-center justify-between">
-					<h3 class="text-[14px] font-semibold text-ch-ink">KPI Score Trend</h3>
+					<h3 class="text-[13px] font-semibold text-ch-ink">KPI Score Trend</h3>
 					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-[6px] border border-ch-line bg-ch-surface px-1.5 py-[3px] text-[12.5px] text-ch-ink">
 						<option v-for="months in TREND_CHOICES" :key="months" :value="months">Last {{ months }} Months</option>
 					</select>
 				</header>
 				<TrendChart :points="trendPoints" label="Avg KPI Score" />
 			</section>
-			<section class="min-w-0 flex-[2_1_340px] rounded-[10px] border border-ch-line bg-ch-surface px-4 py-3">
-				<h3 class="mb-2 text-[13.5px] font-semibold text-ch-ink">Performance Distribution</h3>
+			<section class="min-w-0 flex-[2_1_340px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
+				<h3 class="mb-1 text-[13px] font-semibold text-ch-ink">Performance Distribution</h3>
 				<DonutChart :slices="slices" />
 			</section>
 		</div>
@@ -56,10 +54,10 @@
 			<tr v-for="row in table.pageRows" :key="row.employee">
 				<td>
 					<div class="flex items-center gap-2.5">
-						<span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#dbeafe] text-[12px] font-bold text-[#1d4ed8]">{{ initials(row.employee_name) }}</span>
+						<span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#dbeafe] text-[10.5px] font-bold text-[#1d4ed8]">{{ initials(row.employee_name) }}</span>
 						<div class="min-w-0">
-							<div class="font-semibold text-ch-ink">{{ row.employee_name }}</div>
-							<div class="text-[12px] text-ch-ink-3">{{ row.employee }}</div>
+							<span class="font-semibold text-ch-ink">{{ row.employee_name }}</span>
+							<span class="ml-1.5 text-[12px] text-ch-ink-3">{{ row.employee }}</span>
 						</div>
 					</div>
 				</td>
@@ -67,17 +65,18 @@
 				<td>
 					<template v-if="row.kpi_submitted">
 						<span class="score-pill" :style="SUBMITTED_PILL">Submitted</span>
-						<div class="mt-0.5 text-[11.5px] text-ch-ink-3">on {{ formatDateShort(row.kpi_modified) }}</div>
+						<span class="ml-1.5 text-[11.5px] text-ch-ink-3">{{ formatDateShort(row.kpi_modified) }}</span>
 					</template>
 					<span v-else class="score-pill" :style="PENDING_PILL">Pending</span>
 				</td>
 				<td class="min-w-[110px]">
 					<template v-if="row.overall_score !== null">
-						<div class="text-[15px] font-bold tabular-nums text-ch-ink">{{ row.overall_score.toFixed(2) }}</div>
-						<div class="my-1 h-1.5 w-full overflow-hidden rounded-[6px] bg-[#eef0f2]">
-							<div class="h-full rounded-[6px]" :style="{ width: `${Math.min(100, row.overall_score)}%`, background: kpiBand(row.overall_score).color }" />
+						<div class="flex items-center gap-2">
+							<span class="w-11 text-right font-bold tabular-nums text-ch-ink">{{ row.overall_score.toFixed(2) }}</span>
+							<div class="h-1.5 min-w-[50px] flex-1 overflow-hidden rounded-[6px] bg-[#eef0f2]">
+								<div class="h-full rounded-[6px]" :style="{ width: `${Math.min(100, row.overall_score)}%`, background: kpiBand(row.overall_score).color }" />
+							</div>
 						</div>
-						<div class="text-[11.5px]" :style="{ color: kpiBand(row.overall_score).color }">{{ kpiBand(row.overall_score).label }}</div>
 					</template>
 					<template v-else>—</template>
 				</td>
@@ -241,9 +240,9 @@ function action(row: KpiRow): { icon: string; label: string; route: RouteLocatio
 <style scoped>
 .score-pill {
 	display: inline-block;
-	padding: 3px 10px;
+	padding: 1px 8px;
 	border-radius: 999px;
-	font-size: 12px;
+	font-size: 11.5px;
 	font-weight: 600;
 }
 </style>

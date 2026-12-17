@@ -14,7 +14,7 @@
 		<template v-if="page.editing.value" #before-form>
 			<p class="text-[13px] text-ch-ink-3">
 				The outcome, increment and new CTC are worked out when you save, from the company's increment bands. Tick Normalize Score to use
-				your own score for them. Submitting approves the sheet.
+				your own score for them, or Set Increment by Hand to decide the increment yourself. Submitting approves the sheet.
 			</p>
 		</template>
 	</DocPageShell>

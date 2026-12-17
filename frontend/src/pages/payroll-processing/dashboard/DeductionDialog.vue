@@ -1,7 +1,7 @@
 <template>
-	<Dialog v-model:open="open" title="Add salary deduction">
+	<Dialog v-model:open="open" :title="preselected ? 'Recover advance in payroll' : 'Add salary deduction'">
 		<div class="flex flex-col gap-3 text-[13px]">
-			<SegmentedTabs v-model="kind" :tabs="[{ label: 'Employee advance', value: 'advance', count: advances.length }, { label: 'Other deduction', value: 'other' }]" />
+			<SegmentedTabs v-if="!preselected" v-model="kind" :tabs="[{ label: 'Employee advance', value: 'advance', count: advances.length }, { label: 'Other deduction', value: 'other' }]" />
 			<p class="text-ch-ink-2">
 				{{
 					kind === "advance"
@@ -15,7 +15,11 @@
 				<FormControl v-model="advance" type="select" label="Advance" :options="advanceOptions" />
 				<p v-if="!advances.length" class="text-ch-ink-3">No paid advance waits for recovery.</p>
 				<p v-else-if="chosen?.recovery_scheduled" class="rounded-4 bg-ch-amber-bg px-3 py-2 text-ch-amber-ink">
-					A deduction is already scheduled for this advance. Payroll refuses a new one that takes more than is left after it.
+					{{ formatCurrency(chosen.scheduled_amount, chosen.currency) }} of this advance is already scheduled{{ chosen.recoverable_amount ? "; this deduction can take what is left." : ", which is all of it." }}
+				</p>
+				<p v-if="chosen && !chosen.repay_unclaimed_amount_from_salary" class="rounded-4 bg-ch-amber-bg px-3 py-2 text-ch-amber-ink">
+					This advance is not set to be recovered from salary. Tick Repay Unclaimed Amount from Salary on
+					<a :href="`/desk/employee-advance/${encodeURIComponent(chosen.name)}`" target="_blank" class="underline">{{ chosen.name }}</a> first.
 				</p>
 			</template>
 			<LinkField v-else v-model="employee" doctype="Employee" label="Employee" required size="md" :filters="employeeFilters" />
@@ -26,8 +30,8 @@
 				type="number"
 				label="Amount"
 				:min="0"
-				:max="chosen?.pending_amount"
-				:description="chosen ? `Up to ${formatCurrency(chosen.pending_amount, chosen.currency)} unrecovered; lower it to recover in parts.` : undefined"
+				:max="chosen?.recoverable_amount"
+				:description="chosen ? `Up to ${formatCurrency(chosen.recoverable_amount, chosen.currency)}. Lower it to recover in parts; the rest stays on the advance for a later cycle.` : undefined"
 			/>
 			<label v-if="kind === 'other'" class="flex items-center gap-2 text-ch-ink-2"><Checkbox v-model="recurring" /> Deduct in every cycle of a period</label>
 			<div v-if="kind === 'other' && recurring" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -60,7 +64,7 @@ import { formatCurrency, formatDateShort, pickerDateFormat } from "@/utils/forma
  * A deduction from an employee's salary, added without leaving the dashboard: the recovery of an
  * advance, for all or part of what is unrecovered, or any other one-time or recurring deduction.
  */
-const props = defineProps<{ scope: Scope; advances: PendingAdvance[]; iouComponent?: string | null }>()
+const props = defineProps<{ scope: Scope; advances: PendingAdvance[]; iouComponent?: string | null; /** The advance to recover; HR picks one when it is empty. */ preselected?: string | null }>()
 const emit = defineEmits<{ saved: [] }>()
 const open = defineModel<boolean>("open", { default: false })
 
@@ -86,6 +90,7 @@ watch(open, (value) => {
 	payrollDate.value = to.value = props.scope.to
 	from.value = props.scope.from
 	component.value = kind.value === "advance" ? props.iouComponent || null : null
+	if (props.preselected) advance.value = props.preselected
 })
 watch(kind, (value) => {
 	advance.value = ""
@@ -116,13 +121,13 @@ watch(shownAdvances, (rows) => {
 watch(chosen, (row) => {
 	if (!row) return
 	employee.value = row.employee
-	amount.value = row.pending_amount
+	amount.value = row.recoverable_amount
 })
 
 const complete = computed(() => {
 	const value = Number(amount.value)
 	if (!(component.value && value > 0)) return false
-	if (kind.value === "advance") return !!(chosen.value && value <= chosen.value.pending_amount && payrollDate.value)
+	if (kind.value === "advance") return !!(chosen.value && chosen.value.repay_unclaimed_amount_from_salary && value <= chosen.value.recoverable_amount && payrollDate.value)
 	return !!(employee.value && (recurring.value ? from.value && to.value && from.value <= to.value : payrollDate.value))
 })
 

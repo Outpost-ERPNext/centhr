@@ -17,6 +17,7 @@ from centhr.api.payroll_run import PAYOUT_VOUCHER_TYPES
 from centhr.centhr.doctype.statutory_obligation.statutory_obligation import NO_DEADLINE, WORKING_DAYS_RULE
 from centhr.payroll_dashboard import payment_request
 from centhr.payroll_dashboard.scope import SLIP_FIELDS, Scope
+from centhr.payroll_dashboard.untracked_obligations import get_untracked
 
 DUE_SOON_DAYS = 7
 OPEN_STATES = (payment_request.PENDING, payment_request.APPROVED)
@@ -52,7 +53,7 @@ def get_compliance(scope: Scope) -> dict:
 		if obligation.company not in journals:
 			journals[obligation.company] = payroll_journals(obligation.company, scope)
 		rows.append(summarize(obligation, scope, journals[obligation.company]))
-	return {"obligations": rows}
+	return {"obligations": rows, "untracked": get_untracked(scope)}
 
 
 def get_accounts(obligations: list[str]) -> dict[str, list[str]]:
@@ -79,18 +80,13 @@ def payroll_journals(company: str, scope: Scope) -> set[str]:
 	"""The accrual journal entries of the period's payroll: those of its submitted salary slips, and
 	those that reference its payroll entries. Payroll of another period is left out, even when its
 	journal was posted in this one."""
-	overlap = {
-		"company": company,
-		"docstatus": 1,
-		"start_date": ["<=", scope.to_date],
-		"end_date": [">=", scope.from_date],
-	}
+	ending = {"company": company, "docstatus": 1, **scope.ending_filter}
 	journals = set(
 		frappe.get_all(
-			"Salary Slip", filters={**overlap, "journal_entry": ["is", "set"]}, pluck="journal_entry"
+			"Salary Slip", filters={**ending, "journal_entry": ["is", "set"]}, pluck="journal_entry"
 		)
 	)
-	entries = frappe.get_all("Payroll Entry", filters=overlap, pluck="name")
+	entries = frappe.get_all("Payroll Entry", filters=ending, pluck="name")
 	if entries:
 		journals.update(
 			frappe.get_all(
@@ -514,8 +510,7 @@ def slip_lines(scope: Scope, accounts_of: dict[str, frappe._dict], employees: li
 	filters = {
 		"company": scope.company,
 		"docstatus": 1,
-		"start_date": ["<=", scope.to_date],
-		"end_date": [">=", scope.from_date],
+		**scope.ending_filter,
 	}
 	if employees is not None:
 		filters["employee"] = ["in", employees or [""]]

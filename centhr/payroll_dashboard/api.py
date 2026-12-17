@@ -22,6 +22,7 @@ from centhr.payroll_dashboard import (
 	salary_breakdown,
 	settings,
 	structures,
+	untracked_obligations,
 )
 from centhr.payroll_dashboard.scope import Scope
 
@@ -354,6 +355,12 @@ def get_reports() -> list[dict]:
 @frappe.whitelist()
 def get_compliance(from_date: str, to_date: str, company: str | None = None) -> dict:
 	return compliance.get_compliance(Scope.make(from_date, to_date, company))
+
+
+@frappe.whitelist(methods=["POST"])
+def set_up_obligations(from_date: str, to_date: str, company: str, accounts: list[str] | str) -> list[str]:
+	"""Create the suggested obligation for liability accounts that payroll books to and none tracks."""
+	return untracked_obligations.set_up(Scope.make(from_date, to_date, company), parse(accounts))
 
 
 @frappe.whitelist(methods=["POST"])

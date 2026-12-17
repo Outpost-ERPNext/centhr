@@ -30,11 +30,11 @@
 		</div>
 
 		<div class="grid grid-cols-2 gap-2 lg:grid-cols-5">
-			<StatCard label="Headcount" :value="formatNumber(totals.headcount)" sub="Employees with a submitted slip" :loading="loading" />
-			<StatCard label="Total CTC" :value="money(totals.ctc)" tone="blue" :loading="loading" />
-			<StatCard label="Gross pay" :value="money(totals.gross_pay)" :loading="loading" />
-			<StatCard label="Deductions" :value="money(totals.deductions)" tone="amber" :loading="loading" />
-			<StatCard label="Net pay" :value="money(totals.net_pay)" tone="green" :loading="loading" />
+			<StatCard compact label="Headcount" :value="formatNumber(totals.headcount)" sub="Employees with a submitted slip" :loading="loading" />
+			<StatCard compact label="Total CTC" :value="money(totals.ctc)" tone="blue" :loading="loading" />
+			<StatCard compact label="Gross pay" :value="money(totals.gross_pay)" :loading="loading" />
+			<StatCard compact label="Deductions" :value="money(totals.deductions)" tone="amber" :loading="loading" />
+			<StatCard compact label="Net pay" :value="money(totals.net_pay)" tone="green" :loading="loading" />
 		</div>
 
 		<p v-if="error" class="rounded-4 bg-ch-red-bg px-3 py-2 text-[13px] text-ch-red-ink" role="alert">{{ error }}</p>

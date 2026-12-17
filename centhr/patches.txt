@@ -15,3 +15,4 @@ centhr.patches.v1_0.remove_employee_cross_entity_field
 centhr.patches.v1_0.fill_line_manager_of_peer_mappings
 centhr.patches.v1_0.limit_hr_users_to_their_company
 centhr.patches.v1_0.set_company_of_pms_questions
+centhr.patches.v1_0.submit_360_departments_in_use

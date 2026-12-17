@@ -87,6 +87,7 @@ class SalaryOverview:
 			or self.get_company_payable(employee.company),
 			"salary_slip": slip.name if slip else None,
 			"slip_status": slip.status if slip else None,
+			"payroll_entry": slip.payroll_entry if slip else None,
 			"gross_pay": slip.gross_pay if slip else None,
 			"total_deduction": slip.total_deduction if slip else None,
 			"net_pay": slip.net_pay if slip else None,
@@ -145,10 +146,10 @@ class SalaryOverview:
 			filters={
 				**self.company_filter,
 				"docstatus": ["!=", 2],
-				"start_date": ["<=", self.to_date],
-				"end_date": [">=", self.from_date],
+				# The slip that ends in the period; one that only overlaps it is another period's
+				"end_date": ["between", [self.from_date, self.to_date]],
 			},
-			fields=["name", "status", "gross_pay", "total_deduction", "net_pay"],
+			fields=["name", "status", "payroll_entry", "gross_pay", "total_deduction", "net_pay"],
 			order_by="start_date asc",
 		)
 

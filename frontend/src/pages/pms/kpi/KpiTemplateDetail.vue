@@ -10,7 +10,7 @@
 	>
 		<template v-if="page.isNew" #before-form>
 			<p class="text-[13px] text-ch-ink-3">
-				The KPIs of one employee for one month. Every KPI needs a target, and the weights must add up to 100 before you submit. Submitting the template creates the KPI Result their
+				The KPIs of one employee for one month. Every KPI needs a target, and the weights must add up to 100 before you submit: pick one and the rows below it share the rest. Submitting the template creates the KPI Result their
 				line manager fills in.
 			</p>
 		</template>
@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import DocPageShell from "@/components/DocPageShell.vue"
 import SummaryCard from "@/components/SummaryCard.vue"
@@ -37,6 +37,7 @@ import { getEmployeeName, useEmployeeDetails } from "@/data/employeeDetails"
 import { getList } from "@/data/list"
 import { useDocPage } from "@/data/useDocPage"
 import { formatNumber } from "@/utils/format"
+import { balanceWeights, totalWeight } from "@/utils/kpiWeights"
 import { routeFor } from "@/utils/routes"
 import { docstatusLabel } from "@/utils/status"
 
@@ -67,6 +68,18 @@ const page = useDocPage("KPI Template", props.name, {
 		managerName.value = doc.reviewer ? await getEmployeeName(doc.reviewer) : ""
 	},
 })
+
+// The weights add up to 100 as HR picks them; the server works the total out again on save
+watch(
+	() => page.doc.value.items as Record<string, any>[] | undefined,
+	(items, before) => {
+		if (!page.editing.value || !items) return
+		const balanced = before ? balanceWeights(items, before) : items
+		if (balanced !== items) page.doc.value.items = balanced
+		page.doc.value.total_weight = totalWeight(balanced)
+		page.doc.value.remaining_weight = 100 - page.doc.value.total_weight
+	}
+)
 
 const period = computed(() => [page.doc.value.month, page.doc.value.fiscal_year].filter(Boolean).join(" "))
 const resultLabel = computed(() =>

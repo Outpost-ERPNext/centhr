@@ -60,10 +60,19 @@ class QuestionnaireBuilder:
 				),
 				title=_("No 360 Review"),
 			)
-		in_review = frappe.get_all(
-			"PMS 360 Degree Departments", filters={"parent": setup}, pluck="department"
+		rows = frappe.get_all(
+			"PMS 360 Degree Departments", filters={"parent": setup}, fields=["department", "submitted"]
 		)
-		return [d for d in in_review if not chosen or d in chosen]
+		wanted = [row for row in rows if not chosen or row.department in chosen]
+		submitted = [row.department for row in wanted if row.submitted]
+		if wanted and not submitted:
+			frappe.throw(
+				_("Submit the weights of {0} on Weight & 360° Assignment first.").format(
+					", ".join(row.department for row in wanted)
+				),
+				title=_("Weights Not Submitted"),
+			)
+		return submitted
 
 	def run(self, preview: bool = False) -> dict:
 		"""With `preview`, only report what would happen."""

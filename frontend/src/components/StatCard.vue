@@ -31,17 +31,20 @@
 				<span
 					v-if="change !== null && change !== undefined"
 					class="ml-auto shrink-0 text-[12px] font-medium tabular-nums"
-					:class="change >= 0 ? 'text-ch-green-ink' : 'text-ch-red-ink'"
+					:class="neutralChange ? 'text-ch-ink-2' : change >= 0 ? 'text-ch-green-ink' : 'text-ch-red-ink'"
 					:title="'Against the previous cycle'"
 				>
 					{{ change >= 0 ? "↑" : "↓" }} {{ Math.abs(change).toFixed(1) }}%
 				</span>
 			</span>
-			<span class="truncate font-semibold tabular-nums" :class="[compact ? 'text-[15px]' : 'text-[20px]', tone ? `text-ch-${tone}-ink` : 'text-ch-ink']">
-				<!-- A compact card has no room for the icon tile, so the icon sits in front of the figure -->
-				<span v-if="icon && compact" class="mr-1.5 inline-block size-3.5 align-[-2px]" :class="icon" aria-hidden="true" />{{ loading ? "—" : value }}
+			<!-- A compact card keeps its note on the line of the figure -->
+			<span class="flex min-w-0" :class="compact ? 'flex-wrap items-baseline gap-x-2' : 'flex-col gap-1'">
+				<span class="truncate font-semibold tabular-nums" :class="[compact ? 'text-[15px]' : 'text-[20px]', tone ? `text-ch-${tone}-ink` : 'text-ch-ink']" :title="loading ? undefined : `${value}`">
+					<!-- It has no room for the icon tile either, so the icon sits in front of the figure -->
+					<span v-if="icon && compact" class="mr-1.5 inline-block size-3.5 align-[-2px]" :class="icon" aria-hidden="true" />{{ loading ? "—" : value }}
+				</span>
+				<span v-if="sub && !loading" class="truncate text-ch-ink-3" :class="compact ? 'text-[11.5px]' : 'text-[12px]'" :title="sub">{{ sub }}</span>
 			</span>
-			<span v-if="sub" class="truncate text-[12px] text-ch-ink-3">{{ sub }}</span>
 		</span>
 	</component>
 </template>
@@ -58,6 +61,8 @@ defineProps<{
 	icon?: string
 	sub?: string
 	change?: number | null
+	/** For a figure whose rise is neither good nor bad, such as deductions. */
+	neutralChange?: boolean
 	active?: boolean
 	clickable?: boolean
 	/** A shorter card, for a tab that shows many of them. */

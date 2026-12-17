@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Outpost Work LLP and contributors
 # For license information, please see license.txt
 
-"""Creates what docs/PMS_TEST_GUIDE.md needs on a test site: a company, its team and their logins.
+"""Creates what docs/CENTHR_PMS_GUIDE.md needs on a test site: a company, its team and their logins.
 
     bench --site <site> execute centhr.pms.try_setup.run --kwargs "{'password': '<choose one>'}"
 

@@ -71,6 +71,7 @@ class Pms360DegreeMigrator(PmsMigrator):
 			"superior_weight": weights["superior"],
 			"peers": int(bool(weights["peers"])),
 			"peers_weight": weights["peers"],
+			"submitted": cint(row.get("submitted")),
 		}
 
 

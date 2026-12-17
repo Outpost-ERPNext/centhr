@@ -85,7 +85,7 @@ class TestReviewCycle(IntegrationTestCase):
 		submit_kpi_result(ann.name, self.fiscal_year, "Jan", (90, 4))
 		return frappe._dict(department=department, boss=boss, ann=ann, ben=ben, cal=cal)
 
-	def add_to_review(self, department: str) -> None:
+	def add_to_review(self, department: str, submit: bool = True):
 		period = {"company": self.company, "fiscal_year": self.fiscal_year, "quarter": QUARTER}
 		name = frappe.db.get_value("PMS 360 Degree", period, "name")
 		setup = (
@@ -95,6 +95,9 @@ class TestReviewCycle(IntegrationTestCase):
 		)
 		setup.append("departments", {"department": department, "superior_weight": 60, "peers_weight": 40})
 		setup.save()
+		if submit:
+			setup.submit_departments([department])
+		return setup
 
 	def build(self, team, questions=QUESTIONS, preview=False):
 		return review.QuestionnaireBuilder(
@@ -136,6 +139,25 @@ class TestReviewCycle(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			setup("60", "60")
 		setup("60", "40")
+
+	def test_a_submitted_department_keeps_its_weights(self):
+		department = make_department(self.company, "_Test PMS Submit")
+		setup = self.add_to_review(department, submit=False)
+		form = (self.company, self.fiscal_year, QUARTER, QUESTIONS, [department])
+		with self.assertRaisesRegex(frappe.ValidationError, "Submit the weights"):
+			review.QuestionnaireBuilder(*form)
+
+		self.assertEqual(setup.submit_departments([department]), 1)
+		self.assertEqual(review.QuestionnaireBuilder(*form).departments, [department])
+		row = next(row for row in setup.departments if row.department == department)
+		row.update({"superior_weight": 70, "peers_weight": 30})
+		with self.assertRaisesRegex(frappe.ValidationError, "can no longer change"):
+			frappe.get_doc(setup.as_dict()).save()
+
+		setup.reload()
+		setup.reopen_department(department)
+		next(row for row in setup.departments if row.department == department).update({"superior_weight": 70, "peers_weight": 30})
+		setup.save()
 
 	# Create PMS Form
 

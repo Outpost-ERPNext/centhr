@@ -11,9 +11,9 @@ from frappe.utils import getdate
 
 from centhr.api.payroll_run import PayrollGenerator, PayrollRun
 from centhr.centhr.report.salary_register_vs_gl import salary_register_vs_gl
-from centhr.payroll_dashboard import analytics, compliance, gl_reco, reports
+from centhr.payroll_dashboard import analytics, compliance, gl_reco, reports, untracked_obligations
 from centhr.payroll_dashboard.salary_breakdown import BreakdownSheet, SalaryBreakdown
-from centhr.payroll_dashboard.scope import Scope
+from centhr.payroll_dashboard.scope import Scope, totals
 from centhr.payroll_dashboard.test_payroll import BASE, COMPONENT, END, START, PayrollTestCase
 
 
@@ -91,8 +91,11 @@ class TestAnalyticsAndCompliance(PayrollTestCase):
 		self.assertEqual(len(gl_reco.view_rows(result, "employee", "Matched")), 3)
 		self.assertEqual(len(gl_reco.view_rows(result, "employee", search=self.staff[0].employee_name)), 1)
 		self.assertEqual(gl_reco.view_rows(result, "employee", "Missing JV"), [])
-		# A journal not booked per employee cannot be compared side by side
-		self.assertTrue(all(row["journal_earnings"] is None for row in result["rows"]))
+		# The journal books earnings in one line; as it books all of them, it books each employee's
+		self.assertEqual({row["journal_earnings"] for row in result["rows"]}, {BASE})
+		summary = result["summary"]
+		self.assertEqual((summary["employees"], summary["register_earnings"]), (3, 3 * BASE))
+		self.assertEqual((summary["gl_earnings"], summary["earnings_variance"]), (3 * BASE, 0))
 
 		columns, rows, _message, _chart, summary = salary_register_vs_gl.execute(
 			{
@@ -107,6 +110,55 @@ class TestAnalyticsAndCompliance(PayrollTestCase):
 		self.assertIn("journal_status", [c["fieldname"] for c in columns])
 		self.assertEqual(summary[0]["value"], "1 / 1")
 		self.assertIn("Salary Register vs GL", [r["name"] for r in reports.get_reports()])
+
+	def test_reco_shows_drafts_and_unbooked_slips_as_missing_jv(self):
+		slip = frappe.db.get_value("Salary Slip", {"employee": self.staff[0].name, "payroll_entry": self.entry})
+		frappe.db.set_value("Salary Slip", slip, "docstatus", 0)
+		result = gl_reco.reconcile(Scope.make(START, END, self.company))
+		row = next(r for r in result["rows"] if r["name"] == slip)
+		self.assertEqual(
+			(row["journal_status"], row["journal_earnings"], row["earnings_variance"]), ("Missing JV", 0, BASE)
+		)
+		self.assertEqual((result["summary"]["missing"], result["summary"]["unbooked"]), (1, 0))
+		# The journal now books more than its slips, and does not say for whom
+		others = {r["journal_status"] for r in result["rows"] if r["name"] != slip}
+		self.assertEqual(others, {"JV variance"})
+
+	def test_slip_without_a_link_finds_the_accrual_of_its_payroll_entry(self):
+		frappe.db.set_value("Salary Slip", {"payroll_entry": self.entry}, "journal_entry", None)
+		result = gl_reco.reconcile(Scope.make(START, END, self.company))
+		self.assertEqual({r["journal_status"] for r in result["rows"]}, {"Matched"})
+
+	def test_slip_counts_only_in_the_cycle_it_ends_in(self):
+		"""The company's calendar-month slips seen in a 20th-to-19th cycle."""
+		ending = Scope.make("2031-03-20", "2031-04-19", self.company)
+		self.assertEqual(totals(ending.get_slips())["headcount"], 3)
+		# March also overlaps the cycle before, and counted there as well
+		self.assertEqual(ending.previous().get_slips(), [])
+
+	def test_totals_count_an_employee_once(self):
+		slips = Scope.make(START, END, self.company).get_slips()
+		result = totals([*slips, slips[0]])
+		self.assertEqual((result["headcount"], result["slips"], result["gross_pay"]), (3, 4, 4 * BASE))
+
+	def test_statutory_component_without_an_obligation_is_suggested_and_set_up(self):
+		scope = Scope.make(START, END, self.company)
+		account = self.make_account("_Test Untracked Pension")
+		frappe.get_doc(
+			{
+				"doctype": "Salary Component",
+				"salary_component": "_Test Pension Employee",
+				"salary_component_abbr": "_TPE",
+				"type": "Deduction",
+				"accounts": [{"company": self.company, "account": account}],
+			}
+		).insert()
+		row = next(r for r in untracked_obligations.get_untracked(scope) if r["account"] == account)
+		self.assertEqual(row["suggestion"]["working_days"], 7)
+		self.assertEqual(len(untracked_obligations.set_up(scope, [account])), 1)
+		self.assertNotIn(account, [r["account"] for r in untracked_obligations.get_untracked(scope)])
+		tracked = [a for o in compliance.get_compliance(scope)["obligations"] for a in o["accounts"]]
+		self.assertIn(account, tracked)
 
 	def test_reports_have_an_untranslated_category_key(self):
 		report = next(r for r in reports.get_reports() if r["name"] == "Salary Register vs GL")

@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, fmt_money, formatdate, getdate
 
+from centhr.api.payroll_run import PAYOUT_VOUCHER_TYPES
 from centhr.payroll_dashboard import processing, reminders
 from centhr.payroll_dashboard.attendance import AttendanceSummary
 from centhr.payroll_dashboard.confidential import RULE
@@ -43,7 +44,11 @@ class PayrollAudit:
 			[r.salary_slip for r in rows if r.salary_slip]
 		)
 
+		paid = self.get_paid_entries({r.payroll_entry for r in rows if r.payroll_entry})
+
 		for row in rows:
+			# HRMS keeps a slip Submitted after its salary was paid; the payroll entry's payment tells
+			row.paid = row.slip_status == "Submitted" and row.payroll_entry in paid
 			row.attendance = attendance[row.name]
 			row.pending_leaves = pending_leave.get(row.name, [])
 			row.issues = self.find_issues(row, pending_leave, no_dimensions)
@@ -65,6 +70,22 @@ class PayrollAudit:
 			)
 		cards.append({"key": "hold", "label": _("On Hold"), "count": sum(bool(r.hold) for r in rows)})
 		return {"cards": cards, "rows": rows, "auto_attendance": self.has_auto_attendance()}
+
+	def get_paid_entries(self, entries: set[str]) -> set[str]:
+		"""The payroll entries whose bank or cash entry is submitted."""
+		if not entries:
+			return set()
+		rows = frappe.get_all(
+			"Journal Entry",
+			filters=[
+				["Journal Entry Account", "reference_type", "=", "Payroll Entry"],
+				["Journal Entry Account", "reference_name", "in", list(entries)],
+				["voucher_type", "in", PAYOUT_VOUCHER_TYPES],
+				["docstatus", "=", 1],
+			],
+			fields=["`tabJournal Entry Account`.reference_name as payroll_entry"],
+		)
+		return {row.payroll_entry for row in rows}
 
 	def has_auto_attendance(self) -> bool:
 		"""Whether a salary structure in scope has its attendance marked automatically."""

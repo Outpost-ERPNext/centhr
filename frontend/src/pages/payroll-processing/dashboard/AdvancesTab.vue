@@ -1,105 +1,122 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 py-3">
 		<div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
-			<StatCard icon="lucide-hand-coins" label="Pending advances" :value="`${advances.length}`" :sub="advances.length ? plural(employeeCount, 'employee') : undefined" :loading="loading" />
-			<StatCard icon="lucide-wallet" label="Unrecovered amount" :value="money(sum(advances, 'pending_amount'))" tone="amber" :loading="loading" />
+			<StatCard compact icon="lucide-hand-coins" label="Pending advances" :value="`${advances.length}`" :sub="advances.length ? plural(employeeCount, 'employee') : undefined" :loading="loading" />
+			<StatCard compact icon="lucide-wallet" label="Unrecovered amount" :value="money(sum(advances, 'pending_amount'))" tone="amber" :loading="loading" />
 			<StatCard
+				compact
 				icon="lucide-alarm-clock"
 				label="Due, not scheduled"
 				:value="`${due.length}`"
 				:tone="due.length ? 'red' : 'green'"
-				:sub="due.length ? `${money(sum(due, 'pending_amount'))} to recover` : 'Nothing waits for recovery'"
+				:sub="due.length ? `${money(sum(due, 'recoverable_amount'))} to recover` : 'Nothing waits for recovery'"
 				:loading="loading"
 			/>
-			<StatCard icon="lucide-circle-minus" label="Deductions this cycle" :value="money(sum(deductions, 'amount'))" :sub="plural(deductions.length, 'deduction')" :loading="loading" />
+			<StatCard compact icon="lucide-circle-minus" label="Deductions this cycle" :value="money(sum(deductions, 'amount'))" :sub="plural(deductions.length, 'deduction')" :loading="loading" />
 		</div>
 
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-5 border border-ch-line bg-ch-surface px-4 py-2.5 text-[13px]">
-			<span class="font-medium text-ch-ink">Advance recovery in payroll</span>
-			<StatusBadge v-if="scope.company && data" pill :tone="data.auto_recovery ? 'green' : 'amber'" :status="`Auto-recovery ${data.auto_recovery ? 'active' : 'inactive'}`" />
-			<span class="min-w-0 flex-1 basis-72 text-ch-ink-3">{{ recoveryNote }}</span>
-			<Button
-				v-if="dashboard"
-				icon-left="lucide-settings"
-				label="Configure in Payroll settings"
-				:tooltip="scope.company ? undefined : 'Choose a company to see its payroll settings'"
-				:disabled="!scope.company"
-				@click="dashboard.openSettings()"
-			/>
-		</div>
-
-		<TabPanel
-			v-model:search="advanceSearch"
-			title="Pending employee advances"
-			icon="lucide-hand-coins"
-			:count="advances.length"
-			tone="amber"
-			hint="Paid, not yet settled by an expense claim, a return or payroll"
-			search-placeholder="Search advances"
-		>
-			<template #actions>
-				<Button
-					v-if="scope.company && canDeduct"
-					size="sm"
-					icon-left="lucide-hand-coins"
-					:label="`Recover all due (${due.length})`"
-					:disabled="!due.length"
-					:loading="recoveringAll"
-					@click="confirmRecoverAll"
-				/>
-			</template>
-			<DataTable
-				:columns="advanceColumns"
-				:rows="shownAdvances"
-				:sort-field="advanceSort.field.value"
-				:sort-order="advanceSort.order.value"
-				:loading="loading"
-				:error="error"
-				empty-icon="lucide-hand-coins"
-				:empty-message="advanceSearch ? 'No advance matches the search' : 'No unrecovered advances'"
-				min-width="1040px"
-				@sort="advanceSort.toggle"
-				@row-click="(row) => (quickView = row.name)"
-			>
-				<template #cell-employee_name="{ row }">
-					<EmployeeCell :employee="row.employee" :name="row.employee_name" :detail="`${row.employee} · ${row.name}`" />
-				</template>
-				<template #cell-state="{ row }">
-					<StatusBadge v-if="row.recovery_scheduled" pill tone="blue" status="Recovery scheduled" />
-					<StatusBadge v-else pill :tone="ADVANCE_DUE_TONES[(row as PendingAdvance).due_status]" :status="row.due_status" />
-				</template>
-				<template #cell-pending_amount="{ row }">
-					<span class="font-medium text-ch-amber-ink">{{ formatCurrency(row.pending_amount, row.currency) }}</span>
-				</template>
-				<template #cell-actions="{ row }">
-					<div class="flex justify-end gap-1.5" @click.stop>
-						<Button v-if="row.repay_unclaimed_amount_from_salary && !row.recovery_scheduled && canDeduct" size="sm" label="Recover" @click="startRecovery(row)" />
-						<Button size="sm" icon-left="lucide-eye" label="View" @click="quickView = row.name" />
+		<section class="rounded-5 border border-ch-line bg-ch-surface">
+			<header class="flex flex-wrap items-center gap-2 border-b border-ch-line px-3 py-2">
+				<SegmentedTabs v-model="list" :tabs="[{ label: 'Pending advances', value: 'advances', count: advances.length }, { label: 'Deductions this cycle', value: 'deductions', count: deductions.length }]" />
+				<button
+					v-if="dashboard && scope.company && data"
+					type="button"
+					class="rounded-full"
+					:title="`${recoveryNote} Click to change it in Payroll settings.`"
+					@click="dashboard.openSettings()"
+				>
+					<StatusBadge pill :tone="data.auto_recovery ? 'green' : 'amber'" :status="`Auto-recovery ${data.auto_recovery ? 'on' : 'off'}`" />
+				</button>
+				<div class="ml-auto flex flex-wrap items-center gap-2">
+					<div class="relative w-52">
+						<span class="lucide-search pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ch-ink-3" />
+						<input
+							v-model="term"
+							type="search"
+							:placeholder="list === 'advances' ? 'Search advances' : 'Search deductions'"
+							aria-label="Search"
+							class="h-7 w-full rounded-3 border-0 bg-ch-subtle pl-7 pr-2 text-[13px] text-ch-ink placeholder:text-ch-ink-4 focus:ring-2 focus:ring-[var(--ch-line-2)]"
+						/>
 					</div>
-				</template>
-			</DataTable>
-		</TabPanel>
+					<template v-if="canDeduct">
+						<Button v-if="scope.company && due.length" size="sm" icon-left="lucide-hand-coins" :label="`Recover all due (${due.length})`" :loading="recoveringAll" @click="confirmRecoverAll" />
+						<Button size="sm" variant="solid" icon-left="lucide-plus" label="Add deduction" @click="openDeductionForm()" />
+					</template>
+				</div>
+			</header>
 
-		<TabPanel
-			v-model:search="deductionSearch"
-			title="Deductions this cycle"
-			icon="lucide-circle-minus"
-			:count="deductions.length"
-			hint="Additional Salary deductions that payroll takes in this cycle"
-			search-placeholder="Search deductions"
-		>
-			<template #actions>
-				<Button v-if="canDeduct" size="sm" icon-left="lucide-plus" label="Add deduction" @click="addOpen = true" />
+			<template v-if="list === 'advances'">
+				<div class="flex flex-wrap items-center gap-1.5 px-3 pt-2">
+					<button
+						v-for="option in STATES"
+						:key="option.key"
+						type="button"
+						class="rounded-full border px-2.5 py-0.5 text-[12px]"
+						:class="state === option.key ? 'border-ch-primary font-medium text-ch-ink' : 'border-ch-line text-ch-ink-3 hover:text-ch-ink'"
+						:aria-pressed="state === option.key"
+						@click="state = option.key"
+					>
+						{{ option.label }} <span class="tabular-nums">{{ advances.filter(option.test).length }}</span>
+					</button>
+				</div>
+				<DataTable
+					class="pt-2"
+					:columns="advanceColumns"
+					:rows="shownAdvances"
+					:sort-field="advanceSort.field.value"
+					:sort-order="advanceSort.order.value"
+					:loading="loading"
+					:error="error"
+					empty-icon="lucide-hand-coins"
+					:empty-message="advances.length ? 'No advance matches' : 'No unrecovered advances'"
+					min-width="1080px"
+					@sort="advanceSort.toggle"
+					@row-click="(row) => (quickView = row.name)"
+				>
+					<template #cell-employee_name="{ row }">
+						<EmployeeCell :employee="row.employee" :name="row.employee_name" :detail="[row.employee, row.department].filter(Boolean).join(' · ')" />
+					</template>
+					<template #cell-name="{ row }">
+						<div class="min-w-0">
+							<div class="truncate text-ch-ink">{{ row.name }}</div>
+							<div class="truncate text-[12px] text-ch-ink-3" :title="row.purpose">{{ row.purpose || "—" }}</div>
+						</div>
+					</template>
+					<template #cell-due_date="{ row }">
+						<StatusBadge pill :tone="ADVANCE_DUE_TONES[(row as PendingAdvance).due_status]" :status="row.due_status" />
+						<div v-if="row.due_date" class="pl-1 text-[12px] text-ch-ink-3">{{ formatDateShort(row.due_date) }}</div>
+					</template>
+					<template #cell-recovered_amount="{ row }">
+						<div>{{ formatCurrency(row.recovered_amount, row.currency) }}</div>
+						<div class="text-[12px] text-ch-ink-3">of {{ formatCurrency(row.paid_amount, row.currency) }}</div>
+					</template>
+					<template #cell-pending_amount="{ row }">
+						<span class="font-medium text-ch-amber-ink">{{ formatCurrency(row.pending_amount, row.currency) }}</span>
+					</template>
+					<template #cell-scheduled_amount="{ row }">
+						<span v-if="row.scheduled_amount" class="text-ch-blue-ink">{{ formatCurrency(row.scheduled_amount, row.currency) }}</span>
+						<span v-else class="text-ch-ink-3">Not scheduled</span>
+					</template>
+					<template #cell-actions="{ row }">
+						<div class="flex justify-end gap-1.5" @click.stop>
+							<Button v-if="canRecover(row as PendingAdvance)" size="sm" label="Recover" :tooltip="row.scheduled_amount ? 'Deduct more of it' : 'Choose how much to deduct'" @click="openDeductionForm(row.name)" />
+							<Button size="sm" icon="lucide-eye" aria-label="View advance" tooltip="View advance" @click="quickView = row.name" />
+						</div>
+					</template>
+				</DataTable>
 			</template>
+
 			<DataTable
+				v-else
+				class="pt-2"
 				:columns="deductionColumns"
 				:rows="shownDeductions"
 				:sort-field="deductionSort.field.value"
 				:sort-order="deductionSort.order.value"
 				:loading="loading"
 				empty-icon="lucide-circle-minus"
-				:empty-message="deductionSearch ? 'No deduction matches the search' : 'No deductions in this cycle'"
-				min-width="1040px"
+				:empty-message="term ? 'No deduction matches the search' : 'No deductions in this cycle'"
+				min-width="1080px"
 				@sort="deductionSort.toggle"
 				@row-click="openDeduction"
 			>
@@ -109,6 +126,9 @@
 				<template #cell-kind="{ row }">
 					<StatusBadge pill :tone="KIND_TONES[(row as CycleDeduction).kind]" :status="row.kind" />
 				</template>
+				<template #cell-ref_docname="{ row }">
+					<span :class="row.ref_docname ? 'text-ch-ink' : 'text-ch-ink-3'">{{ row.ref_docname || "—" }}</span>
+				</template>
 				<template #cell-salary_slip="{ row }">
 					<span :class="row.salary_slip ? 'text-ch-ink' : 'text-ch-ink-3'">{{ row.salary_slip || "Not on a slip yet" }}</span>
 				</template>
@@ -116,36 +136,20 @@
 					<span class="font-medium text-ch-red-ink">{{ formatCurrency(row.amount, row.currency) }}</span>
 				</template>
 			</DataTable>
-		</TabPanel>
+		</section>
 	</div>
 
-	<Dialog v-model:open="recoverOpen" title="Recover advance in payroll">
-		<div class="flex flex-col gap-3 text-[13px]">
-			<p class="text-ch-ink-2">
-				Deducts {{ recovering && formatCurrency(recovering.pending_amount, recovering.currency) }} from
-				{{ recovering?.employee_name }}'s salary in this cycle, as an Additional Salary.
-			</p>
-			<LinkField v-model="component" doctype="Salary Component" label="Deduction component" required size="md" :filters="{ type: 'Deduction', disabled: 0 }" />
-		</div>
-		<template #actions>
-			<div class="flex justify-end gap-2">
-				<Button label="Cancel" @click="recoverOpen = false" />
-				<Button variant="solid" label="Recover" :disabled="!component" :loading="saving" @click="recover" />
-			</div>
-		</template>
-	</Dialog>
-
 	<AdvanceQuickView :name="quickView" :scope="scope" @close="quickView = null" @recover="recoverFromQuickView" />
-	<DeductionDialog v-model:open="addOpen" :scope="scope" :advances="advances" :iou-component="data?.iou_component" @saved="changed" />
+	<DeductionDialog v-model:open="addOpen" :scope="scope" :advances="advances" :iou-component="data?.iou_component" :preselected="recovering" @saved="changed" />
 
 	<DeductionQuickView :deduction="deduction" @close="deduction = null" />
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref } from "vue"
-import { Button, Dialog, dialog, toast } from "frappe-ui"
+import { computed, inject, ref, watch } from "vue"
+import { Button, dialog, toast } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
-import LinkField from "@/components/fields/LinkField.vue"
+import SegmentedTabs from "@/components/SegmentedTabs.vue"
 import StatCard from "@/components/StatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { cycleLabel } from "@/data/payroll"
@@ -153,13 +157,11 @@ import AdvanceQuickView from "../AdvanceQuickView.vue"
 import DeductionDialog from "./DeductionDialog.vue"
 import DeductionQuickView from "./DeductionQuickView.vue"
 import EmployeeCell from "./EmployeeCell.vue"
-import TabPanel from "./TabPanel.vue"
 import {
 	ADVANCE_DUE_TONES,
 	DASHBOARD,
 	deductionDates,
 	getAdvances,
-	recoverAdvance,
 	recoverOverdueAdvances,
 	useTabData,
 	type AdvanceDetails,
@@ -190,23 +192,32 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 const money = (value: number) => formatCurrency(value, advances.value[0]?.currency || deductions.value[0]?.currency)
 const employeeCount = computed(() => new Set(advances.value.map((r) => r.employee)).size)
 
-const advanceSearch = ref("")
-const deductionSearch = ref("")
+// One list at a time, each with the whole width
+const list = ref<"advances" | "deductions">("advances")
+const term = ref("")
+watch(list, () => (term.value = ""))
+const STATES: { key: string; label: string; test: (row: PendingAdvance) => boolean }[] = [
+	{ key: "all", label: "All", test: () => true },
+	{ key: "due", label: "Due, not scheduled", test: (r) => r.overdue && !r.recovery_scheduled },
+	{ key: "scheduled", label: "Scheduled", test: (r) => r.recovery_scheduled },
+	{ key: "later", label: "Not due yet", test: (r) => !r.overdue && !r.recovery_scheduled },
+]
+const state = ref("all")
 /** Rows whose employee, ID or one of the other `keys` holds the search text. */
 function search<T extends Record<string, any>>(rows: T[], text: string, keys: string[]) {
-	const term = text.trim().toLowerCase()
-	return term ? rows.filter((r) => ["employee", "employee_name", "name", ...keys].some((key) => String(r[key] || "").toLowerCase().includes(term))) : rows
+	const needle = text.trim().toLowerCase()
+	return needle ? rows.filter((r) => ["employee", "employee_name", "name", ...keys].some((key) => String(r[key] || "").toLowerCase().includes(needle))) : rows
 }
 // Every column sorts; a column that shows a label sorts by the value behind it
 const advanceSort = useSort()
 const deductionSort = useSort()
-const SORT_BY: Record<string, string> = { state: "due_status", when: "sort_date" }
+const SORT_BY: Record<string, string> = { when: "sort_date" }
 const shownAdvances = computed(() =>
-	sortRows(search(advances.value, advanceSearch.value, ["purpose"]), SORT_BY[advanceSort.field.value] || advanceSort.field.value, advanceSort.order.value)
+	sortRows(search(advances.value.filter(STATES.find((s) => s.key === state.value)!.test), term.value, ["purpose", "department"]), advanceSort.field.value, advanceSort.order.value)
 )
 const shownDeductions = computed(() =>
 	sortRows(
-		search(deductions.value, deductionSearch.value, ["salary_component", "kind", "ref_docname"]).map((d) => ({ ...d, sort_date: d.is_recurring ? d.from_date : d.payroll_date })),
+		search(deductions.value, term.value, ["salary_component", "kind", "ref_docname"]).map((d) => ({ ...d, sort_date: d.is_recurring ? d.from_date : d.payroll_date })),
 		SORT_BY[deductionSort.field.value] || deductionSort.field.value,
 		deductionSort.order.value
 	)
@@ -248,10 +259,13 @@ function confirmRecoverAll() {
 	})
 }
 
-const recoverOpen = ref(false)
-const recovering = ref<Pick<PendingAdvance, "name" | "employee_name" | "pending_amount" | "currency"> | null>(null)
-const component = ref<string | null>(null)
-const saving = ref(false)
+// The advance the deduction form opens with; none when HR picks it there
+const recovering = ref<string | null>(null)
+const canRecover = (row: PendingAdvance) => canDeduct.value && !!row.repay_unclaimed_amount_from_salary && row.recoverable_amount > 0
+function openDeductionForm(advance: string | null = null) {
+	recovering.value = advance
+	addOpen.value = true
+}
 
 // Rows open on this page, as salary slips do; Desk is one click further
 const quickView = ref<string | null>(null)
@@ -266,41 +280,24 @@ function openDeduction(row: Record<string, any>) {
 
 function recoverFromQuickView(advance: AdvanceDetails) {
 	quickView.value = null
-	startRecovery({ ...advance, pending_amount: advance.outstanding_amount })
-}
-
-function startRecovery(row: Record<string, any>) {
-	recovering.value = row as PendingAdvance
-	component.value = data.value?.iou_component || null
-	recoverOpen.value = true
-}
-
-async function recover() {
-	saving.value = true
-	try {
-		const name = await recoverAdvance(recovering.value!.name, component.value!, props.scope.to)
-		toast.success(`Deduction ${name} added to this cycle`)
-		recoverOpen.value = false
-		await changed()
-	} finally {
-		saving.value = false
-	}
+	openDeductionForm(advance.name)
 }
 
 const moneyColumn = (label: string, key: string): Column => ({ key, label, width: "minmax(110px,1fr)", align: "right", format: (v, r) => formatCurrency(v, r.currency), sortable: true })
 const advanceColumns: Column[] = [
-	{ key: "employee_name", label: "Employee", width: "minmax(200px,1.8fr)", sortable: true },
-	{ key: "due_date", label: "Due date", width: "100px", format: (v) => (v ? formatDateShort(v) : "—"), sortable: true },
-	{ key: "state", label: "Status", width: "160px", sortable: true },
-	moneyColumn("Disbursed", "paid_amount"),
+	{ key: "employee_name", label: "Employee", width: "minmax(200px,1.7fr)", sortable: true },
+	{ key: "name", label: "Advance", width: "minmax(170px,1.4fr)", sortable: true },
+	{ key: "due_date", label: "Due", width: "130px", sortable: true },
 	moneyColumn("Recovered", "recovered_amount"),
-	moneyColumn("Pending", "pending_amount"),
-	{ key: "actions", label: "", width: "170px", align: "right" },
+	moneyColumn("Unrecovered", "pending_amount"),
+	moneyColumn("Scheduled", "scheduled_amount"),
+	{ key: "actions", label: "", width: "130px", align: "right" },
 ]
 const deductionColumns: Column[] = [
 	{ key: "employee_name", label: "Employee", width: "minmax(200px,1.8fr)", sortable: true },
 	{ key: "salary_component", label: "Component", width: "minmax(140px,1.2fr)", sortable: true },
 	{ key: "kind", label: "Type", width: "150px", sortable: true },
+	{ key: "ref_docname", label: "Advance", width: "minmax(140px,1.1fr)", sortable: true },
 	{ key: "when", label: "Payroll date", width: "minmax(110px,1fr)", format: (_, r) => deductionDates(r as CycleDeduction), sortable: true },
 	{ key: "salary_slip", label: "Salary slip", width: "minmax(150px,1.2fr)", sortable: true },
 	moneyColumn("Amount", "amount"),

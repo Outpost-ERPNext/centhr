@@ -5,7 +5,7 @@
 				<line :x1="LEFT" :x2="width - RIGHT" :y1="y(tick)" :y2="y(tick)" stroke="#eef0f2" />
 				<text :x="LEFT - 8" :y="y(tick) + 4" text-anchor="end" font-size="11" fill="#6b7280">{{ tick }}</text>
 			</g>
-			<text v-for="point in points" :key="point.label" :x="point.x" :y="HEIGHT - 8" text-anchor="middle" font-size="11" fill="#6b7280">
+			<text v-for="(point, index) in points" :key="point.label" :x="points.length > 1 && index === points.length - 1 ? width - 2 : point.x" :y="HEIGHT - 6" :text-anchor="points.length > 1 && index === points.length - 1 ? 'end' : 'middle'" font-size="11" fill="#6b7280">
 				{{ point.label }}
 			</text>
 			<template v-if="scored.length">
@@ -23,12 +23,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 
-const HEIGHT = 190
+const HEIGHT = 132
 const LEFT = 36
 const RIGHT = 16
-const TOP = 12
-const BOTTOM = 26
-const TICKS = [0, 25, 50, 75, 100]
+const TOP = 8
+const BOTTOM = 22
+const TICKS = [0, 50, 100]
 
 /** Scores of 0 to 100 over the months, as a line with dots and a light fill under it. A month
  * without a score keeps its label but has no dot, so the line does not dip to 0 for it. */

@@ -148,6 +148,17 @@ def set_peer_mapping_lock(employee: str, locked: bool | int) -> bool:
 
 
 @frappe.whitelist(methods=["POST"])
+def submit_360_departments(name: str, departments: list[str] | str | None = None) -> int:
+	"""Make the weights of these departments of a 360 setup final; without departments, of all of them."""
+	return frappe.get_doc("PMS 360 Degree", name).submit_departments(parse(departments) if departments else None)
+
+
+@frappe.whitelist(methods=["POST"])
+def reopen_360_department(name: str, department: str) -> None:
+	frappe.get_doc("PMS 360 Degree", name).reopen_department(department)
+
+
+@frappe.whitelist(methods=["POST"])
 def create_questionnaires(
 	company: str,
 	fiscal_year: str,
@@ -340,6 +351,12 @@ def generate_score_sheets(company: str, fiscal_year: str, quarter: str) -> dict:
 	frappe.has_permission(score_sheet.SCORE_SHEET, "create", throw=True)
 	check_company(company)
 	return score_sheet.generate(company, fiscal_year, quarter)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_score_sheet_increment(name: str, percent: float | None = None) -> None:
+	"""HR's own increment for one employee; without a percent, the one the increment bands give."""
+	frappe.get_doc(score_sheet.SCORE_SHEET, name).set_increment(percent)
 
 
 @frappe.whitelist(methods=["POST"])

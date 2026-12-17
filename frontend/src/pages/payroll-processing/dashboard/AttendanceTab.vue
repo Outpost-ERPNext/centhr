@@ -1,7 +1,7 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 pt-3">
 		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7">
-			<StatCard
+			<StatCard compact
 				v-for="card in cards"
 				:key="card.key"
 				clickable

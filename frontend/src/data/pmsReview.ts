@@ -32,6 +32,17 @@ function scopeArgs(scope: QuarterScope) {
 	}
 }
 
+// Weight & 360 Assignment
+
+/** Makes the weights of these departments final, or of every department of the setup. */
+export function submit360Departments(name: string, departments?: string[]) {
+	return api<number>(`${METHOD}.submit_360_departments`, { name, departments })
+}
+
+export function reopen360Department(name: string, department: string) {
+	return api<void>(`${METHOD}.reopen_360_department`, { name, department })
+}
+
 // Create PMS Form
 
 export interface FormQuestion {
@@ -116,6 +127,9 @@ export interface ReviewRow {
 	/** Of a submitted review, on Form Submission Status. */
 	average_rating?: number | null
 	rating_score?: number | null
+	designation?: string | null
+	/** The reviewee's 360 score so far, from all their reviews that are in. */
+	reviewee_score?: number | null
 }
 
 export function getReviewStatus(scope: QuarterScope) {
@@ -175,6 +189,11 @@ export function generateScoreSheets(scope: QuarterScope) {
 		fiscal_year: scope.fiscalYear,
 		quarter: scope.quarter,
 	})
+}
+
+/** HR's own increment for one employee; null goes back to the increment bands. */
+export function setScoreSheetIncrement(name: string, percent: number | null) {
+	return api<void>(`${METHOD}.set_score_sheet_increment`, { name, percent: percent ?? undefined })
 }
 
 export function decideScoreSheets(names: string[], decision: "approve" | "reject") {

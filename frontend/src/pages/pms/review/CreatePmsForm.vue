@@ -22,6 +22,11 @@
 					aria-label="Search questions"
 					class="h-8 rounded-3 border-0 bg-ch-subtle px-2 text-[13px] text-ch-ink placeholder:text-ch-ink-4"
 				/>
+				<label v-if="shownBank.length" class="flex cursor-pointer items-center gap-2 border-b border-ch-line px-1 pb-2 text-[13px] font-medium text-ch-ink">
+					<Checkbox :model-value="allChosen" @update:model-value="toggleAll" />
+					Select all
+					<span class="font-normal text-ch-ink-3">{{ chosenInBank }} of {{ shownBank.length }} selected</span>
+				</label>
 				<ul class="flex max-h-[420px] flex-col overflow-y-auto">
 					<li v-for="question in shownBank" :key="question.name">
 						<label class="flex cursor-pointer items-start gap-2 rounded-3 px-1 py-1.5 text-[13px] hover:bg-ch-hover">
@@ -160,6 +165,16 @@ const isChosen = (question: string) => chosen.value.some((q) => q.question === q
 
 function toggle(question: string) {
 	chosen.value = isChosen(question) ? chosen.value.filter((q) => q.question !== question) : [...chosen.value, { question, question_trait: null }]
+}
+
+// Select all works on the questions shown, so a search or a department narrows it
+const chosenInBank = computed(() => shownBank.value.filter((q) => isChosen(q.question)).length)
+const allChosen = computed(() => shownBank.value.length > 0 && chosenInBank.value === shownBank.value.length)
+function toggleAll() {
+	const shown = [...new Set(shownBank.value.map((q) => q.question))]
+	chosen.value = allChosen.value
+		? chosen.value.filter((q) => !shown.includes(q.question))
+		: [...chosen.value, ...shown.filter((q) => !isChosen(q)).map((question) => ({ question, question_trait: null }))]
 }
 
 function addCustom() {

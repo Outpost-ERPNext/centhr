@@ -26,16 +26,34 @@
 		</div>
 
 		<div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
-			<StatCard icon="lucide-receipt-text" label="Total accrued (payable)" :value="money(total('payable'))" :loading="loading" />
-			<StatCard icon="lucide-circle-check" label="Total remitted (paid)" :value="money(total('remitted'))" tone="green" :loading="loading" />
-			<StatCard icon="lucide-scale" label="Outstanding balance" :value="money(total('balance'))" :tone="total('balance') > 0 ? 'red' : 'green'" :loading="loading" />
-			<StatCard icon="lucide-calendar-clock" label="Deadline status" :value="overallStatus" :tone="STATUS_TONES[overallStatus]" :sub="statusNote" :loading="loading" />
+			<StatCard compact icon="lucide-receipt-text" label="Total accrued (payable)" :value="money(total('payable'))" :loading="loading" />
+			<StatCard compact icon="lucide-circle-check" label="Total remitted (paid)" :value="money(total('remitted'))" tone="green" :loading="loading" />
+			<StatCard compact icon="lucide-scale" label="Outstanding balance" :value="money(total('balance'))" :tone="total('balance') > 0 ? 'red' : 'green'" :loading="loading" />
+			<StatCard compact icon="lucide-calendar-clock" label="Deadline status" :value="overallStatus" :tone="STATUS_TONES[overallStatus]" :sub="statusNote" :loading="loading" />
 		</div>
+
+		<!-- What payroll books to a liability account and nobody tracks yet, such as pension or ITF -->
+		<section v-if="untracked.length" class="rounded-5 border border-ch-line bg-ch-surface text-[13px]">
+			<header class="flex flex-wrap items-center gap-2 border-b border-ch-line px-4 py-2">
+				<span class="lucide-circle-plus size-4 text-ch-amber-ink" aria-hidden="true" />
+				<h3 class="font-medium text-ch-ink">{{ plural(untracked.length, "statutory component") }} not set up yet</h3>
+				<span class="text-ch-ink-3">Payroll books them to a liability account, but no obligation tracks their payment.</span>
+				<Button v-if="untracked.length > 1" class="ml-auto" size="sm" variant="solid" icon-left="lucide-plus" label="Add all" :loading="adding === 'all'" @click="confirmAddAll" />
+			</header>
+			<ul class="max-h-52 overflow-y-auto">
+				<li v-for="row in untracked" :key="row.account" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ch-line px-4 py-1.5 last:border-b-0">
+					<span class="font-medium text-ch-ink">{{ row.suggestion.obligation_name }}</span>
+					<span class="min-w-0 flex-1 truncate text-ch-ink-3" :title="`${row.components.join(', ')} → ${row.account}`">{{ row.account }}</span>
+					<span class="tabular-nums text-ch-ink-2">{{ row.amount ? money(row.amount) : "Nothing this period" }}</span>
+					<Button size="sm" label="Set up" :tooltip="`Suggested: ${row.suggestion.frequency}. You can change it before saving.`" @click="setUp(row)" />
+				</li>
+			</ul>
+		</section>
 
 		<TabPanel title="Statutory obligations" icon="lucide-shield" :count="obligations.length" hint="What the period's payroll accrued to each obligation's liability accounts, and what was remitted in the period">
 			<template #actions>
 				<Button size="sm" icon-left="lucide-rotate-ccw" label="Refresh" :loading="loading" @click="refresh" />
-				<Button size="sm" icon-left="lucide-settings" label="Configure obligations" @click="configOpen = true" />
+				<Button size="sm" icon-left="lucide-settings" label="Configure obligations" @click="openConfig(null)" />
 			</template>
 			<p v-if="data?.no_access" class="px-4 py-6 text-center text-[13px] text-ch-ink-3">You need access to the general ledger to see statutory obligations.</p>
 			<DataTable
@@ -49,7 +67,7 @@
 				:clickable="false"
 				empty-icon="lucide-shield"
 				empty-message="No statutory obligations set up. Use Configure obligations to add pension, tax and levies."
-				min-width="1100px"
+				min-width="1080px"
 				@sort="sort.toggle"
 			>
 				<template #cell-obligation_name="{ row }">
@@ -135,20 +153,20 @@
 	</div>
 
 	<ObligationPaymentDialog :obligation="requesting" :period="period" @close="requesting = null" @requested="reload" />
-	<ObligationConfigDialog v-model:open="configOpen" :company="scope.company" @changed="refresh" />
+	<ObligationConfigDialog v-model:open="configOpen" :company="scope.company" :suggestion="suggestion" @changed="refresh" />
 	<ObligationBreakdownDialog :scope="period" :obligation="breakdown" @close="breakdown = null" />
 	<ObligationVouchersDialog :obligation="shownVouchers" @close="vouchers = null" @changed="refresh" />
 </template>
 
 <script setup lang="ts">
 import { computed, inject, reactive, ref, watch } from "vue"
-import { Button, DatePicker } from "frappe-ui"
+import { Button, DatePicker, dialog, toast } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import StatCard from "@/components/StatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { sortRows, useSort } from "@/data/clientTable"
 import { cycleLabel } from "@/data/payroll"
-import { DASHBOARD, REQUEST_TONES, getCompliance, useTabData, type Obligation, type Scope } from "@/data/payrollDashboard"
+import { DASHBOARD, REQUEST_TONES, getCompliance, setUpObligations, useTabData, type Obligation, type Scope, type UntrackedAccount } from "@/data/payrollDashboard"
 import { formatCurrency, formatDateShort, pickerDateFormat } from "@/utils/format"
 import type { Tone } from "@/utils/status"
 import ObligationBreakdownDialog from "./ObligationBreakdownDialog.vue"
@@ -230,20 +248,47 @@ function requestNote(row: Obligation) {
 }
 
 const configOpen = ref(false)
+// Opens the form on a new obligation with these values; null opens the list
+const suggestion = ref<Record<string, any> | null>(null)
+function openConfig(values: Record<string, any> | null) {
+	suggestion.value = values
+	configOpen.value = true
+}
+
+const untracked = computed(() => data.value?.untracked || [])
+const adding = ref<string | null>(null)
+const setUp = (row: UntrackedAccount) => openConfig(row.suggestion)
+function confirmAddAll() {
+	dialog.confirm({
+		title: "Add the missing obligations",
+		message: `Add ${untracked.value.map((r) => r.suggestion.obligation_name).join(", ")} with their usual deadlines? You can change the deadline of each one under Configure obligations.`,
+		confirmLabel: "Add all",
+		onConfirm: async () => {
+			adding.value = "all"
+			try {
+				const created = await setUpObligations(period, untracked.value.map((r) => r.account))
+				toast.success(`${plural(created.length, "obligation")} added`)
+				await refresh()
+			} finally {
+				adding.value = null
+			}
+		},
+	})
+}
 const breakdown = ref<Obligation | null>(null)
 const requesting = ref<Obligation | null>(null)
 // By name, so the dialog follows the row when a request in it is approved and the tab reloads
 const vouchers = ref<string | null>(null)
 const shownVouchers = computed(() => obligations.value.find((o) => o.name === vouchers.value) || null)
 
-const amount = (label: string, key: string): Column => ({ key, label, width: "minmax(110px,1fr)", align: "right", format: (v, r) => formatCurrency(v, r.currency), sortable: true })
+const amount = (label: string, key: string): Column => ({ key, label, width: "minmax(105px,1fr)", align: "right", format: (v, r) => formatCurrency(v, r.currency), sortable: true })
 const columns: Column[] = [
-	{ key: "obligation_name", label: "Statutory obligation", width: "minmax(230px,2fr)", sortable: true },
+	{ key: "obligation_name", label: "Statutory obligation", width: "minmax(190px,2fr)", sortable: true },
 	amount("Payable (Cr)", "payable"),
-	{ key: "accruals", label: "Accrual vouchers", width: "120px" },
+	{ key: "accruals", label: "Accrual vouchers", width: "110px" },
 	amount("Remitted (Dr)", "remitted"),
 	amount("Balance", "balance"),
-	{ key: "deadline", label: "Due deadline", width: "130px", sortable: true },
-	{ key: "actions", label: "", width: "270px", align: "right" },
+	{ key: "deadline", label: "Due deadline", width: "120px", sortable: true },
+	{ key: "actions", label: "", width: "245px", align: "right" },
 ]
 </script>

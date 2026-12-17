@@ -13,8 +13,8 @@
 				<LinkField v-model="form.designation" doctype="Designation" label="Designation" :filters="{ disabled: 0 }" size="md" />
 			</div>
 			<ChildTable v-if="metaReady" v-model="form.items" :field="ITEMS_FIELD" required />
-			<p class="tabular-nums" :class="totalWeight !== 100 ? 'text-ch-red-ink' : 'text-ch-ink-3'">
-				Total weight {{ totalWeight }} of 100
+			<p class="tabular-nums" :class="weight !== 100 ? 'text-ch-red-ink' : 'text-ch-ink-3'">
+				Total weight {{ weight }} of 100. Pick a weight and the rows below it share the rest.
 			</p>
 		</div>
 		<template #actions>
@@ -33,6 +33,7 @@ import ChildTable from "@/components/fields/ChildTable.vue"
 import LinkField from "@/components/fields/LinkField.vue"
 import { loadMeta, type DocField } from "@/data/meta"
 import { createKpiTemplates, currentMonth, getCurrentFiscalYear, MONTHS } from "@/data/pms"
+import { balanceWeights, totalWeight } from "@/utils/kpiWeights"
 
 const open = defineModel<boolean>("open", { default: false })
 const emit = defineEmits<{ created: [] }>()
@@ -66,10 +67,17 @@ watch(
 	() => (form.department = null)
 )
 
-const totalWeight = computed(() => form.items.reduce((sum, row) => sum + (Number(row.weight) || 0), 0))
+watch(
+	() => form.items,
+	(items, before) => {
+		const balanced = balanceWeights(items, before)
+		if (balanced !== items) form.items = balanced
+	}
+)
+const weight = computed(() => totalWeight(form.items))
 const complete = (row: Record<string, any>) => row.kpi && row.uom && row.weight && row.target > 0
 const canCreate = computed(
-	() => !!form.fiscal_year && !!form.department && form.items.length > 0 && form.items.every(complete) && totalWeight.value === 100
+	() => !!form.fiscal_year && !!form.department && form.items.length > 0 && form.items.every(complete) && weight.value === 100
 )
 
 async function create() {

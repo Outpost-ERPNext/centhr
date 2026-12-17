@@ -9,7 +9,7 @@
 				:label="selected.length ? `Close ${selected.length} selected` : 'Close all open'"
 				:disabled="!closable.length"
 				:loading="closing"
-				@click="confirmClose"
+				@click="confirmClose(closable)"
 			/>
 		</template>
 	</PageHeader>
@@ -18,10 +18,10 @@
 		<QuarterScopeBar v-model="scope" />
 
 		<div class="grid grid-cols-2 gap-2 px-5 xl:grid-cols-4">
-			<StatCard label="Questionnaires" :value="formatNumber(rows.length)" :loading="loading" />
-			<StatCard label="Open" :value="formatNumber(count('Open'))" tone="amber" :active="status === 'Open'" :loading="loading" clickable @click="toggleStatus('Open')" />
-			<StatCard label="Closed and sent" :value="formatNumber(count('Completed'))" tone="green" :active="status === 'Completed'" :loading="loading" clickable @click="toggleStatus('Completed')" />
-			<StatCard label="Reviews in" :value="`${formatNumber(reviewsDone)} of ${formatNumber(reviewsTotal)}`" tone="blue" :loading="loading" />
+			<StatCard compact label="Questionnaires" :value="formatNumber(rows.length)" :loading="loading" />
+			<StatCard compact label="Open" :value="formatNumber(count('Open'))" tone="amber" :active="status === 'Open'" :loading="loading" clickable @click="toggleStatus('Open')" />
+			<StatCard compact label="Closed and sent" :value="formatNumber(count('Completed'))" tone="green" :active="status === 'Completed'" :loading="loading" clickable @click="toggleStatus('Completed')" />
+			<StatCard compact label="Reviews in" :value="`${formatNumber(reviewsDone)} of ${formatNumber(reviewsTotal)}`" tone="blue" :loading="loading" />
 		</div>
 
 		<FilterBar v-model:search="search" :total="shown.length" :active="!!search || !!status" search-placeholder="Search employees" noun="questionnaire" @clear="clearFilters" />
@@ -44,6 +44,16 @@
 				<div class="min-w-0">
 					<div class="truncate font-medium text-ch-ink">{{ row.employee_name }}</div>
 					<div class="truncate text-[12px] text-ch-ink-3">{{ row.employee }}</div>
+				</div>
+			</template>
+			<template #cell-questions="{ row }">
+				<StatusBadge v-if="!row.questions" pill tone="red" status="No questions" />
+				<template v-else>{{ row.questions }}</template>
+			</template>
+			<template #cell-actions="{ row }">
+				<div v-if="row.status === 'Open' && can('PMS Questionnaire').write" class="flex justify-end" @click.stop>
+					<Button v-if="!row.questions" size="sm" icon-left="lucide-plus" label="Add questions" tooltip="It can be closed once it has questions" :route="routeFor('PMS Questionnaire', row.name)!" />
+					<Button v-else size="sm" icon-left="lucide-send" label="Close" tooltip="Close it and ask the reviewers" :loading="closingRow === row.name" :disabled="closing" @click="confirmClose([row as QuestionnaireRow])" />
 				</div>
 			</template>
 			<template #cell-status="{ row }">
@@ -88,6 +98,8 @@ const search = ref("")
 const status = ref("")
 const selected = ref<string[]>([])
 const closing = ref(false)
+// The one closed by its own button
+const closingRow = ref<string | null>(null)
 const failed = ref<{ questionnaire: string; error: string }[]>([])
 let requestId = 0
 
@@ -119,9 +131,14 @@ const shown = computed(() => {
 		(row) => (!status.value || row.status === status.value) && (!text || `${row.employee_name} ${row.employee}`.toLowerCase().includes(text))
 	)
 })
-/** The open questionnaires to close: the selected ones, or every one shown. */
+/** The open questionnaires to close: the selected ones, or every one shown. One without questions stays
+ * open, or its reviewers would get an empty form. */
 const closable = computed(() =>
-	shown.value.filter((row) => row.status === "Open" && (!selected.value.length || selected.value.includes(row.name)))
+	shown.value.filter((row) => row.status === "Open" && row.questions > 0 && (!selected.value.length || selected.value.includes(row.name)))
+)
+
+const leftOpen = computed(
+	() => shown.value.filter((row) => row.status === "Open" && !row.questions && (!selected.value.length || selected.value.includes(row.name))).length
 )
 
 function toggleStatus(value: string) {
@@ -132,31 +149,35 @@ function clearFilters() {
 	status.value = ""
 }
 
-function confirmClose() {
+function confirmClose(targets: QuestionnaireRow[]) {
+	const what = targets.length === 1 ? `the questionnaire of ${targets[0].employee_name}` : `${targets.length} questionnaires`
+	const empty = targets.length > 1 || selected.value.length ? leftOpen.value : 0
 	dialog.confirm({
-		title: "Close questionnaires",
-		message: `Close ${closable.value.length} questionnaires? Each employee's line manager and peers are then asked for their review, and the questions can no longer be changed.`,
+		title: targets.length === 1 ? "Close questionnaire" : "Close questionnaires",
+		message: `Close ${what}?${empty ? ` ${empty} without questions stay open.` : ""} Each employee's line manager and peers are then asked for their review, and the questions can no longer be changed.`,
 		confirmLabel: "Close and send",
-		onConfirm: close,
+		onConfirm: () => close(targets),
 	})
 }
 
-async function close() {
+async function close(targets: QuestionnaireRow[]) {
 	closing.value = true
+	closingRow.value = targets.length === 1 ? targets[0].name : null
 	try {
-		const outcome = await closeQuestionnaires(closable.value.map((row) => row.name))
+		const outcome = await closeQuestionnaires(targets.map((row) => row.name))
 		failed.value = outcome.failed
-		toast.success(`${outcome.closed.length} questionnaires closed`)
+		if (outcome.closed.length) toast.success(`${outcome.closed.length} questionnaire${outcome.closed.length === 1 ? "" : "s"} closed`)
 		await load()
 	} finally {
 		closing.value = false
+		closingRow.value = null
 	}
 }
 
 const columns: Column[] = [
 	{ key: "employee_name", label: "Employee", width: "minmax(220px,2fr)" },
 	{ key: "department", label: "Department", width: "minmax(140px,1.2fr)", hideOnMobile: true, format: (v) => v || "—" },
-	{ key: "questions", label: "Questions", width: "100px", align: "right" },
+	{ key: "questions", label: "Questions", width: "120px", align: "right" },
 	{ key: "status", label: "Status", width: "150px" },
 	{
 		key: "reviews_done",
@@ -165,5 +186,6 @@ const columns: Column[] = [
 		align: "right",
 		format: (_, row) => (row.reviews_total ? `${row.reviews_done} of ${row.reviews_total}` : "—"),
 	},
+	{ key: "actions", label: "", width: "140px", align: "right" },
 ]
 </script>

@@ -1,5 +1,5 @@
 <template>
-	<div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 py-1">
+	<div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
 		<div class="relative flex shrink-0 justify-center">
 			<svg :width="SIZE" :height="SIZE" :viewBox="`0 0 ${SIZE} ${SIZE}`" role="img" :aria-label="`${total} in total`">
 				<!-- The ring is always there, so an empty month still reads as a chart -->
@@ -21,12 +21,12 @@
 				</circle>
 			</svg>
 			<div class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-				<div class="text-[20px] font-bold leading-tight text-ch-ink">{{ total }}</div>
+				<div class="text-[17px] font-bold leading-tight text-ch-ink">{{ total }}</div>
 				<div class="text-[11px] text-ch-ink-3">Total</div>
 			</div>
 		</div>
-		<div class="flex min-w-[190px] flex-1 flex-col gap-2">
-			<div v-for="slice in slices" :key="slice.label" class="flex items-center text-[12.5px] text-ch-ink-2">
+		<div class="flex min-w-[190px] flex-1 flex-col gap-1">
+			<div v-for="slice in slices" :key="slice.label" class="flex items-center text-[12px] text-ch-ink-2">
 				<span class="mr-2 size-[9px] shrink-0 rounded-full" :style="{ background: slice.color }" />
 				<span class="flex-1">{{ slice.label }}</span>
 				<span class="ml-1.5 font-semibold tabular-nums">{{ slice.count }} ({{ share(slice.count) }}%)</span>
@@ -38,9 +38,9 @@
 <script setup lang="ts">
 import { computed } from "vue"
 
-const SIZE = 150
+const SIZE = 112
 const CENTER = SIZE / 2
-const THICKNESS = 22
+const THICKNESS = 16
 const RADIUS = (SIZE - THICKNESS) / 2 - 2
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 

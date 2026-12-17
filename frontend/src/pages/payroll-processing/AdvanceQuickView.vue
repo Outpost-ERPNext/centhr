@@ -104,7 +104,7 @@ watch(
 const money = (value: number) => formatCurrency(value, advance.value?.currency)
 const overdue = computed(() => !!advance.value?.due_date && advance.value.due_date < today() && advance.value.outstanding_amount > 0)
 const canRecover = computed(
-	() => !!advance.value!.repay_unclaimed_amount_from_salary && !advance.value!.recovery_scheduled && advance.value!.outstanding_amount > 0
+	() => !!advance.value!.repay_unclaimed_amount_from_salary && advance.value!.recoverable_amount > 0
 )
 
 const amounts = computed(() => [

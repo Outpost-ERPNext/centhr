@@ -67,6 +67,8 @@ export interface AuditCard {
 	info?: boolean
 }
 export interface AuditRow extends SalaryRow {
+	/** The bank or cash entry of the slip's payroll entry is submitted. */
+	paid: boolean
 	issues: Record<string, string>
 	hold: string | null
 	hold_reason: string | null
@@ -145,7 +147,11 @@ export interface Slip {
 	channel?: string | null
 }
 export interface Totals {
+	/** Employees; one with several slips counts once. */
 	headcount: number
+	slips?: number
+	/** The company's currency, which the amounts are in. */
+	currency?: string | null
 	gross_pay: number
 	total_deduction: number
 	net_pay: number
@@ -409,7 +415,11 @@ export interface PendingAdvance {
 	/** Due on or before the end of the cycle. */
 	overdue: boolean
 	due_status: AdvanceDetails["due_status"]
+	/** A deduction waits for payroll to take it. */
 	recovery_scheduled: boolean
+	scheduled_amount: number
+	/** Unrecovered and not scheduled: what another deduction may take. */
+	recoverable_amount: number
 }
 /** An Additional Salary deduction that payroll takes in the cycle. */
 export interface CycleDeduction {
@@ -445,7 +455,16 @@ export const recoverAdvance = (advance: string, salaryComponent: string, payroll
 	api<string>(`${METHOD}.recover_advance`, { advance, salary_component: salaryComponent, payroll_date: payrollDate, amount })
 export const getReports = () => api<Record<string, any>[]>(`${METHOD}.get_reports`)
 export const getCompliance = (scope: Scope) =>
-	api<{ obligations: Obligation[]; no_access?: boolean }>(`${METHOD}.get_compliance`, args(scope))
+	api<{ obligations: Obligation[]; untracked?: UntrackedAccount[]; no_access?: boolean }>(`${METHOD}.get_compliance`, args(scope))
+/** A liability account that salary components are booked to and no obligation tracks. */
+export interface UntrackedAccount {
+	account: string
+	components: string[]
+	/** What the period's salary slips book to it. */
+	amount: number
+	suggestion: Record<string, any>
+}
+export const setUpObligations = (scope: Scope, accounts: string[]) => api<string[]>(`${METHOD}.set_up_obligations`, { ...args(scope), accounts })
 /** `period` is the dates the amount accrued in; `reference` the challan or remittance number. */
 /** With `schedule`, the request remits the chosen employees' share, and the unallocated amount when asked. */
 export const requestObligationPayment = (
@@ -613,6 +632,7 @@ export interface AdvanceDetails {
 	outstanding_amount: number
 	repay_unclaimed_amount_from_salary: 0 | 1
 	recovery_scheduled: boolean
+	recoverable_amount: number
 	deductions: { name: string; salary_component: string; amount: number; payroll_date: string; docstatus: number; salary_slip: string | null }[]
 	claims: { parent: string; allocated_amount: number; docstatus: number }[]
 	due_status: "Overdue" | "Due this cycle" | "Upcoming" | "No due date"

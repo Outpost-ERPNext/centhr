@@ -1,19 +1,19 @@
 <template>
 	<!-- shrink-0: in the page's scrolling column, a panel that clips its content may otherwise be squeezed to nothing -->
 	<section class="mx-5 mb-6 shrink-0 overflow-hidden rounded-[10px] border border-ch-line bg-ch-surface">
-		<h3 v-if="title" class="border-b border-ch-line px-3.5 py-3.5 text-[14px] font-semibold text-ch-ink">{{ title }}</h3>
-		<div class="px-3.5 py-3.5">
-			<div class="relative max-w-[420px]">
+		<header class="flex flex-wrap items-center gap-2 border-b border-ch-line px-3 py-2">
+			<h3 v-if="title" class="mr-auto text-[13.5px] font-semibold text-ch-ink">{{ title }}</h3>
+			<div class="relative w-full max-w-[280px]">
 				<span class="lucide-search pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ch-ink-3" />
 				<input
 					v-model="search"
 					type="search"
 					:placeholder="searchPlaceholder"
 					:aria-label="searchPlaceholder"
-					class="h-8 w-full rounded-[8px] border border-ch-line bg-ch-surface pl-8 pr-2 text-[13px] text-ch-ink placeholder:text-ch-ink-4 focus:ring-2 focus:ring-[var(--ch-line-2)]"
+					class="h-7 w-full rounded-[7px] border border-ch-line bg-ch-surface pl-8 pr-2 text-[13px] text-ch-ink placeholder:text-ch-ink-4 focus:ring-2 focus:ring-[var(--ch-line-2)]"
 				/>
 			</div>
-		</div>
+		</header>
 		<div class="overflow-x-auto">
 			<table class="score-table">
 				<thead>
@@ -28,7 +28,7 @@
 			</table>
 		</div>
 		<TableFooter v-model:page="page" v-model:page-size="pageSize" :total="total" :page-count="pageCount" :pages="pages" />
-		<p v-if="note" class="border-t border-ch-line px-3.5 py-2.5 text-[12px] text-ch-ink-3">{{ note }}</p>
+		<p v-if="note" class="border-t border-ch-line px-3 py-1.5 text-[12px] text-ch-ink-3">{{ note }}</p>
 	</section>
 </template>
 
@@ -73,12 +73,12 @@ const state = computed(() => {
 	color: var(--ch-ink-2);
 	font-weight: 600;
 	text-align: left;
-	padding: 10px 12px;
+	padding: 5px 10px;
 	border-bottom: 1px solid var(--ch-line);
 	white-space: nowrap;
 }
 .score-table :deep(td) {
-	padding: 10px 12px;
+	padding: 5px 10px;
 	border-bottom: 1px solid var(--ch-line);
 	vertical-align: middle;
 	color: var(--ch-ink);

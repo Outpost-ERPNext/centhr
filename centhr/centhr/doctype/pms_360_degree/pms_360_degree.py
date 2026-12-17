@@ -4,7 +4,10 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import cint, flt
+
+# What a submitted department keeps
+WEIGHT_FIELDS = ("superior", "superior_weight", "peers", "peers_weight")
 
 
 class PMS360Degree(Document):
@@ -15,6 +18,9 @@ class PMS360Degree(Document):
 	def validate(self):
 		self.validate_one_per_quarter()
 		self.validate_departments()
+		# A setup migrated from the CentHR site brings its submitted departments along
+		if not frappe.flags.centhr_migration and not self.flags.submitting_departments:
+			self.validate_submitted()
 
 	def validate_one_per_quarter(self):
 		filters = {"company": self.company, "fiscal_year": self.fiscal_year, "quarter": self.quarter}
@@ -40,6 +46,54 @@ class PMS360Degree(Document):
 					)
 				)
 			self.validate_weights(row)
+
+	def validate_submitted(self):
+		"""A submitted department keeps its weights, and only Submit marks one as submitted."""
+		before = self.get_doc_before_save()
+		final = {row.department: row for row in before.departments if row.submitted} if before else {}
+		for row in self.departments:
+			saved = final.pop(row.department, None)
+			row.submitted = int(bool(saved))
+			if saved and any(cint(row.get(field)) != cint(saved.get(field)) for field in WEIGHT_FIELDS):
+				frappe.throw(
+					_("Row {0}: {1} is submitted, so its weights can no longer change. Reopen it first.").format(
+						row.idx, row.department
+					),
+					title=_("Department Submitted"),
+				)
+		if final:
+			frappe.throw(
+				_("{0} is submitted, so it cannot be removed. Reopen it first.").format(", ".join(final)),
+				title=_("Department Submitted"),
+			)
+
+	def submit_departments(self, departments: list[str] | None = None) -> int:
+		"""Make the weights of these departments final, or of all of them. Their employees can then get
+		a questionnaire. Returns how many were submitted now."""
+		rows = [row for row in self.departments if not row.submitted and (not departments or row.department in departments)]
+		for row in rows:
+			row.submitted = 1
+		self.save_submitted()
+		return len(rows)
+
+	def reopen_department(self, department: str) -> None:
+		"""Take a submitted department back to change its weights, while nobody has a questionnaire."""
+		used = frappe.db.count(
+			"PMS Questionnaire",
+			{"department": department, "fiscal_year": self.fiscal_year, "quarter": self.quarter},
+		)
+		if used:
+			frappe.throw(
+				_("{0} questionnaires of {1} use these weights, so it cannot be reopened.").format(used, department)
+			)
+		for row in self.departments:
+			if row.department == department:
+				row.submitted = 0
+		self.save_submitted()
+
+	def save_submitted(self) -> None:
+		self.flags.submitting_departments = True
+		self.save()
 
 	def validate_weights(self, row):
 		if not row.superior and not row.peers:

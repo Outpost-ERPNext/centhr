@@ -8,52 +8,53 @@
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 		<QuarterScopeBar v-model="scope" />
 
-		<div class="grid grid-cols-3 gap-2 px-5">
-			<StatCard label="Reviews asked for" :value="formatNumber(rows.length)" :loading="loading" />
-			<StatCard label="Submitted" :value="formatNumber(count('Completed'))" tone="green" :active="status === 'Completed'" :loading="loading" clickable @click="toggleStatus('Completed')" />
-			<StatCard label="Pending" :value="formatNumber(count('Pending'))" tone="amber" :active="status === 'Pending'" :loading="loading" clickable @click="toggleStatus('Pending')" />
+		<div class="grid grid-cols-2 gap-2 px-5 lg:grid-cols-4">
+			<StatCard compact label="Employees reviewed" :value="formatNumber(people.length)" :loading="loading" />
+			<StatCard compact label="Reviews asked for" :value="formatNumber(rows.length)" :loading="loading" />
+			<StatCard compact label="Submitted" :value="formatNumber(count('Completed'))" tone="green" :active="status === 'Completed'" :loading="loading" clickable @click="toggleStatus('Completed')" />
+			<StatCard compact label="Pending" :value="formatNumber(count('Pending'))" tone="amber" :active="status === 'Pending'" :loading="loading" clickable @click="toggleStatus('Pending')" />
 		</div>
 
-		<FilterBar v-model:search="search" :total="shown.length" :active="!!search || !!status" search-placeholder="Search employee or reviewer" noun="review" @clear="clearFilters" />
+		<FilterBar v-model:search="search" :total="shown.length" :active="!!search || !!status" search-placeholder="Search employee, reviewer, department" noun="employee" @clear="clearFilters">
+			<Button size="sm" :label="allOpen ? 'Collapse all' : 'Expand all'" :disabled="!shown.length" @click="toggleAll" />
+		</FilterBar>
 
-		<div class="flex flex-col gap-3 px-5 pb-6">
+		<div class="px-5 pb-6">
 			<div v-if="loading && !rows.length" class="flex justify-center py-16"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
 			<p v-else-if="error" class="py-16 text-center text-sm text-ch-red-ink">{{ error }}</p>
-			<div v-else-if="!departments.length" class="flex flex-col items-center gap-3 py-16 text-center">
+			<div v-else-if="!shown.length" class="flex flex-col items-center gap-3 py-16 text-center">
 				<span class="lucide-clipboard-check size-6 text-ch-ink-4" />
-				<p class="text-sm text-ch-ink-2">{{ rows.length ? "No reviews match these filters" : "No reviews asked for in this quarter yet" }}</p>
+				<p class="text-sm text-ch-ink-2">{{ rows.length ? "No employees match these filters" : "No reviews asked for in this quarter yet" }}</p>
 				<Button v-if="search || status" label="Clear filters" @click="clearFilters" />
 			</div>
-			<CollapsibleSection
-				v-for="department in departments"
-				:key="department.name"
-				:title="department.name"
-				:summary="`${department.given} of ${department.total} reviews in`"
-				:storage-key="`review-status-${department.name}`"
-			>
-				<div class="grid grid-cols-1 gap-3 2xl:grid-cols-2">
-					<ReviewStatusCard
-						v-for="person in department.people"
-						:key="person.reviewee"
-						:reviewee="person.reviewee"
-						:reviewee-name="person.revieweeName"
-						:rows="person.rows"
-					/>
-				</div>
-			</CollapsibleSection>
+			<div v-else class="overflow-x-auto rounded-5 border border-ch-line bg-ch-surface">
+				<table class="w-full min-w-[920px] text-left text-[13px]">
+					<thead class="bg-ch-subtle text-[12.5px] text-ch-ink-3">
+						<tr>
+							<th class="w-8 py-1.5 pl-2 font-normal"><span class="sr-only">Details</span></th>
+							<th v-for="column in COLUMNS" :key="column.label" class="px-2 py-1.5 font-normal" :class="column.class">{{ column.label }}</th>
+						</tr>
+					</thead>
+					<tbody>
+						<ReviewStatusRow v-for="person in shown" :key="person.reviewee" :person="person" :open="open.has(person.reviewee)" @toggle="toggle(person.reviewee)" @view="(review) => (quickView = review)" />
+					</tbody>
+				</table>
+			</div>
 		</div>
 	</div>
+
+	<ReviewQuickView :review="quickView" @close="quickView = null" />
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue"
+import { computed, reactive, ref, watch } from "vue"
 import { Button, LoadingIndicator } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
-import CollapsibleSection from "@/components/CollapsibleSection.vue"
 import FilterBar from "@/components/FilterBar.vue"
 import StatCard from "@/components/StatCard.vue"
 import QuarterScopeBar from "./QuarterScopeBar.vue"
-import ReviewStatusCard from "./ReviewStatusCard.vue"
+import ReviewQuickView from "./ReviewQuickView.vue"
+import ReviewStatusRow, { type ReviewedPerson } from "./ReviewStatusRow.vue"
 import { getReviewStatus, type QuarterScope, type ReviewRow } from "@/data/pmsReview"
 import { formatNumber } from "@/utils/format"
 
@@ -84,12 +85,48 @@ async function load() {
 watch(scope, load, { deep: true })
 
 const count = (value: string) => rows.value.filter((row) => row.status === value).length
+/** One per employee reviewed, with all their reviews; the rows come sorted by department and name. */
+const people = computed(() => {
+	const found = new Map<string, ReviewedPerson>()
+	for (const row of rows.value) {
+		if (!found.has(row.reviewee)) {
+			found.set(row.reviewee, {
+				reviewee: row.reviewee,
+				name: row.reviewee_name,
+				department: row.department,
+				designation: row.designation || null,
+				score: row.reviewee_score ?? null,
+				reviews: [],
+			})
+		}
+		found.get(row.reviewee)!.reviews.push(row)
+	}
+	return [...found.values()]
+})
+// A match on one review shows the employee with all of them, so the ratings on the line stay true
 const shown = computed(() => {
 	const text = search.value.trim().toLowerCase()
-	return rows.value.filter(
-		(row) => (!status.value || row.status === status.value) && (!text || `${row.reviewee_name} ${row.reviewer_name}`.toLowerCase().includes(text))
+	return people.value.filter(
+		(person) =>
+			(!status.value || person.reviews.some((row) => row.status === status.value)) &&
+			(!text ||
+				[person.name, person.reviewee, person.department, person.designation, ...person.reviews.map((row) => row.reviewer_name)].join(" ").toLowerCase().includes(text))
 	)
 })
+
+const open = reactive(new Set<string>())
+const quickView = ref<ReviewRow | null>(null)
+function toggle(employee: string) {
+	if (!open.delete(employee)) open.add(employee)
+}
+const allOpen = computed(() => shown.value.length > 0 && shown.value.every((person) => open.has(person.reviewee)))
+function toggleAll() {
+	const close = allOpen.value
+	for (const person of shown.value) {
+		if (close) open.delete(person.reviewee)
+		else open.add(person.reviewee)
+	}
+}
 
 function toggleStatus(value: string) {
 	status.value = status.value === value ? "" : value
@@ -99,25 +136,13 @@ function clearFilters() {
 	status.value = ""
 }
 
-interface Person {
-	reviewee: string
-	revieweeName: string
-	rows: ReviewRow[]
-}
-
-// By department, then a card per employee reviewed; the rows come sorted that way
-const departments = computed(() => {
-	const groups = new Map<string, Map<string, Person>>()
-	for (const row of shown.value) {
-		const department = row.department || "No department"
-		if (!groups.has(department)) groups.set(department, new Map())
-		const people = groups.get(department)!
-		if (!people.has(row.reviewee)) people.set(row.reviewee, { reviewee: row.reviewee, revieweeName: row.reviewee_name, rows: [] })
-		people.get(row.reviewee)!.rows.push(row)
-	}
-	return [...groups].map(([name, people]) => {
-		const rows = [...people.values()].flatMap((person) => person.rows)
-		return { name, people: [...people.values()], total: rows.length, given: rows.filter((row) => row.status === "Completed").length }
-	})
-})
+const COLUMNS = [
+	{ label: "Employee" },
+	{ label: "Department" },
+	{ label: "Designation" },
+	{ label: "Line manager rating" },
+	{ label: "Peer rating" },
+	{ label: "Reviews in", class: "text-right" },
+	{ label: "360 score", class: "pr-4 text-right" },
+]
 </script>

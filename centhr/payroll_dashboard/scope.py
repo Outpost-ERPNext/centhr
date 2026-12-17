@@ -26,6 +26,9 @@ SLIP_FIELDS = [
 	"gross_pay",
 	"total_deduction",
 	"net_pay",
+	"base_gross_pay",
+	"base_total_deduction",
+	"base_net_pay",
 	"mode_of_payment",
 	"bank_name",
 	"bank_account_no",
@@ -45,6 +48,12 @@ class Scope:
 	@property
 	def company_filter(self) -> dict:
 		return {"company": self.company} if self.company else {}
+
+	@property
+	def ending_filter(self) -> dict:
+		"""A salary slip or payroll entry belongs to the one cycle it ends in. One that only overlaps the
+		cycle, such as a calendar month's slip in a 20th-to-19th cycle, would count in two of them."""
+		return {"end_date": ["between", [self.from_date, self.to_date]]}
 
 	def previous(self, months: int = 1) -> "Scope":
 		"""The cycle `months` before this one; it ends the day before the following cycle starts,
@@ -68,8 +77,7 @@ class Scope:
 			filters={
 				**self.company_filter,
 				"docstatus": ["!=", 2],
-				"start_date": ["<=", self.to_date],
-				"end_date": [">=", self.from_date],
+				**self.ending_filter,
 			},
 			fields=fields or SLIP_FIELDS,
 			order_by="employee asc",
@@ -78,9 +86,16 @@ class Scope:
 
 
 def totals(slips: list) -> dict:
+	"""Employees and amounts of the slips. An employee with several slips counts once, and salaries paid
+	in another currency are added up in the company's."""
+	companies = {s.company for s in slips}
 	return {
-		"headcount": len(slips),
-		"gross_pay": sum(s.gross_pay or 0 for s in slips),
-		"total_deduction": sum(s.total_deduction or 0 for s in slips),
-		"net_pay": sum(s.net_pay or 0 for s in slips),
+		"headcount": len({s.employee for s in slips}),
+		"slips": len(slips),
+		"gross_pay": sum(s.base_gross_pay or 0 for s in slips),
+		"total_deduction": sum(s.base_total_deduction or 0 for s in slips),
+		"net_pay": sum(s.base_net_pay or 0 for s in slips),
+		"currency": frappe.get_cached_value("Company", next(iter(companies)), "default_currency")
+		if companies
+		else None,
 	}

@@ -81,6 +81,7 @@
 	<FilterBar v-model:search="search" :total="filtered.length" :active="hasFilters" search-placeholder="Search name, ID, department…" noun="employee" @clear="clear">
 		<FilterLink v-model="department" doctype="Department" placeholder="Department" :filters="companyFilter" />
 		<FilterLink v-model="structure" doctype="Salary Structure" placeholder="Salary structure" :filters="companyFilter" />
+		<FilterSelect v-model="payroll" :options="payrollOptions" placeholder="Payroll status" />
 	</FilterBar>
 
 	<DataTable
@@ -94,7 +95,7 @@
 		empty-icon="lucide-shield-check"
 		:empty-message="check === 'status' ? 'No employees match these filters' : 'No employee fails this check'"
 		mobile-aside="payroll"
-		:min-width="check === 'negative' ? '1380px' : '1260px'"
+		:min-width="check === 'negative' ? '1240px' : '1110px'"
 		@row-click="(row) => openEmployee(row.name)"
 		@clear-filters="clear"
 	>
@@ -178,9 +179,9 @@
 				<Button
 					v-if="NOTIFY_CHECKS.includes(check)"
 					size="sm"
-					icon-left="lucide-bell"
-					:label="row.reminded_on ? 'Re-notify' : 'Notify'"
-					:tooltip="row.reminded_on ? `Last reminded ${formatDateTime(row.reminded_on)}` : 'Remind the employee, or the approver of their open requests'"
+					icon="lucide-bell"
+					:aria-label="row.reminded_on ? 'Notify again' : 'Notify'"
+					:tooltip="row.reminded_on ? `Notify again. Last reminded ${formatDateTime(row.reminded_on)}` : 'Notify the employee, or the approver of their open requests'"
 					:loading="acting === row.name"
 					@click="notifyOne(row as AuditRow)"
 				/>
@@ -192,7 +193,16 @@
 					@click="editStructure(row as AuditRow)"
 				/>
 				<Button v-if="row.hold" size="sm" icon-left="lucide-play" label="Release" :loading="acting === row.name" @click="release(row as AuditRow)" />
-				<Button v-else-if="row.status === 'Active'" size="sm" theme="red" icon-left="lucide-ban" label="Set hold" :loading="acting === row.name" @click="openHold([row as AuditRow])" />
+				<Button
+					v-else-if="row.status === 'Active'"
+					size="sm"
+					theme="red"
+					icon="lucide-ban"
+					aria-label="Set hold"
+					tooltip="Set hold: do not pay this salary"
+					:loading="acting === row.name"
+					@click="openHold([row as AuditRow])"
+				/>
 			</div>
 		</template>
 	</DataTable>
@@ -220,6 +230,7 @@ import { Button, dialog, toast } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import FilterBar from "@/components/FilterBar.vue"
 import FilterLink from "@/components/FilterLink.vue"
+import FilterSelect from "@/components/FilterSelect.vue"
 import Pager from "@/components/Pager.vue"
 import SalaryStructureBulkDialog from "@/components/SalaryStructureBulkDialog.vue"
 import SalaryStructureDialog from "@/components/SalaryStructureDialog.vue"
@@ -294,6 +305,7 @@ const view = ref("all")
 const search = ref("")
 const department = ref("")
 const structure = ref("")
+const payroll = ref("")
 const page = ref(1)
 const pageSize = ref(20)
 const acting = ref<string | null>(null)
@@ -324,10 +336,11 @@ const filtered = computed(() => {
 		.filter((r) => !term || searchText(r).includes(term))
 		.filter((r) => !department.value || r.department === department.value)
 		.filter((r) => !structure.value || r.salary_structure === structure.value)
+		.filter((r) => !payroll.value || payrollStatus(r) === payroll.value)
 })
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
-const hasFilters = computed(() => !!(search.value || department.value || structure.value || view.value !== "all"))
-watch([check, view, search, department, structure, pageSize], () => (page.value = 1))
+const hasFilters = computed(() => !!(search.value || department.value || structure.value || payroll.value || view.value !== "all"))
+watch([check, view, search, department, structure, payroll, pageSize], () => (page.value = 1))
 watch([check, data], () => (selected.value = []))
 
 /** What the search box looks in: who, where, the structure, the hold's reason and the leave applications. */
@@ -395,13 +408,14 @@ const CHECK_COLUMNS: Record<string, Column[]> = {
 	],
 }
 const columns = computed<Column[]>(() => [
-	{ key: "name", label: "Employee ID", width: "110px" },
-	{ key: "employee_name", label: "Employee name", width: "minmax(170px,1.6fr)", class: "font-medium" },
-	{ key: "department", label: "Department", width: "minmax(120px,1.1fr)", hideOnMobile: true },
-	...(CHECK_COLUMNS[check.value] || [{ key: "salary_structure", label: "Salary structure", width: "minmax(150px,1.3fr)" }]),
-	{ key: "issues", label: "Audit status", width: "minmax(170px,1.6fr)" },
-	{ key: "payroll", label: "Payroll status", width: "120px" },
-	{ key: "actions", label: "", width: "290px", align: "right" },
+	{ key: "name", label: "Employee ID", width: "105px" },
+	{ key: "employee_name", label: "Employee name", width: "minmax(140px,1.6fr)", class: "font-medium" },
+	{ key: "department", label: "Department", width: "minmax(110px,1.1fr)", hideOnMobile: true },
+	...(CHECK_COLUMNS[check.value] || [{ key: "salary_structure", label: "Salary structure", width: "minmax(130px,1.2fr)" }]),
+	{ key: "issues", label: "Audit status", width: "minmax(160px,1.6fr)" },
+	{ key: "payroll", label: "Payroll status", width: "125px" },
+	// Room for one labelled button and two icons
+	{ key: "actions", label: "", width: "212px", align: "right" },
 ])
 
 /** Employee Status lists every check the employee fails; a check's own card says what is wrong with it. */
@@ -534,24 +548,35 @@ async function run(action: string, call: () => Promise<string | Outcome>) {
 }
 
 function clear() {
-	search.value = department.value = structure.value = ""
+	search.value = department.value = structure.value = payroll.value = ""
 	view.value = "all"
 }
 
-/** Eligible only when the audit found nothing; the slip's own status once there is one. */
+/** Where each salary stands in the cycle, from what stops it to paid. */
+const PAYROLL_TONES: Record<string, Tone> = {
+	"Not eligible": "gray",
+	"Action needed": "amber",
+	Eligible: "blue",
+	Draft: "amber",
+	Submitted: "green",
+	Paid: "green",
+	Withheld: "red",
+	"On hold": "red",
+}
+const payrollOptions = computed(() =>
+	Object.keys(PAYROLL_TONES).map((label) => ({ label: `${label} (${checked.value.filter((r) => payrollStatus(r) === label).length})`, value: label }))
+)
+
+/** A hold first; then the slip's own status, or Paid, once there is one; before that, whether the audit
+ * found something. */
 function payrollStatus(row: AuditRow) {
-	if (row.hold) return "On Hold"
+	if (row.hold) return "On hold"
+	if (row.paid) return "Paid"
 	if (row.slip_status) return row.slip_status
 	if (!row.assignment) return "Not eligible"
 	return Object.keys(row.issues).length ? "Action needed" : "Eligible"
 }
-
-function payrollTone(row: AuditRow): Tone {
-	if (row.hold) return "red"
-	if (row.slip_status) return row.slip_status === "Submitted" ? "green" : "amber"
-	if (!row.assignment) return "gray"
-	return Object.keys(row.issues).length ? "amber" : "green"
-}
+const payrollTone = (row: AuditRow): Tone => PAYROLL_TONES[payrollStatus(row)] || "gray"
 
 // HR marks the days the Attendance check found, one employee at a time
 loadPermissions(["Attendance", "Salary Structure Assignment"])

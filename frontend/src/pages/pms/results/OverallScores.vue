@@ -12,12 +12,12 @@
 			Monitor employee performance across KPIs with overall scoring. {{ periodNote }}
 		</p>
 
-		<div class="mb-3 flex shrink-0 flex-wrap gap-3 px-5">
+		<div class="mb-2 flex shrink-0 flex-wrap gap-2 px-5">
 			<ScoreStatCard v-for="card in cards" :key="card.title" v-bind="card" :loading="loading" />
 		</div>
 
-		<div class="mb-3 flex shrink-0 flex-wrap items-stretch gap-3 px-5">
-			<section class="min-w-0 flex-[3_1_480px] rounded-[10px] border border-ch-line bg-ch-surface px-4 py-3">
+		<div class="mb-2 flex shrink-0 flex-wrap items-stretch gap-2 px-5">
+			<section class="min-w-0 flex-[3_1_480px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
 				<header class="mb-1 flex items-center justify-between">
 					<h3 class="text-[14px] font-semibold text-ch-ink">Overall Score Trend</h3>
 					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-[6px] border border-ch-line bg-ch-surface px-1.5 py-[3px] text-[12.5px] text-ch-ink">
@@ -26,7 +26,7 @@
 				</header>
 				<TrendChart :points="trendPoints" label="Avg Overall Score" />
 			</section>
-			<section class="min-w-0 flex-[2_1_340px] rounded-[10px] border border-ch-line bg-ch-surface px-4 py-3">
+			<section class="min-w-0 flex-[2_1_340px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
 				<h3 class="mb-2 text-[13.5px] font-semibold text-ch-ink">Performance Distribution</h3>
 				<DonutChart :slices="slices" />
 			</section>
@@ -263,7 +263,7 @@ function moreOptions(row: OverallScoreRow) {
 <style scoped>
 .score-pill {
 	display: inline-block;
-	padding: 3px 10px;
+	padding: 1px 8px;
 	border-radius: 999px;
 	font-size: 12px;
 	font-weight: 600;

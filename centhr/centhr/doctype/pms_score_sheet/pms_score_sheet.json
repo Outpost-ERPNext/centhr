@@ -24,6 +24,8 @@
   "increment_section",
   "outcome",
   "increment",
+  "set_increment_by_hand",
+  "manual_increment",
   "effective_date",
   "column_break_ctc",
   "currency",
@@ -178,6 +180,21 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "description": "Use your own increment in place of the one the increment bands give.",
+   "fieldname": "set_increment_by_hand",
+   "fieldtype": "Check",
+   "label": "Set Increment by Hand"
+  },
+  {
+   "depends_on": "eval:doc.set_increment_by_hand",
+   "fieldname": "manual_increment",
+   "fieldtype": "Float",
+   "label": "Own Increment %",
+   "non_negative": 1,
+   "precision": "2"
+  },
+  {
    "fieldname": "effective_date",
    "fieldtype": "Date",
    "label": "Effective Date"
@@ -237,7 +254,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-23 13:00:00.000000",
+ "modified": "2026-12-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "PMS Score Sheet",

@@ -251,13 +251,13 @@ The view's name shows the number of accounts with a variance and salary slips wi
 
 ## Advances & Deductions
 
-This tab has two lists: the advances that are not yet recovered, and the deductions that payroll takes in this cycle. Use the search box of a list to find an employee, an advance or a salary component. Select a column heading to sort the list by that column. Select it again to reverse the order.
+This tab has two lists, one tab each: the advances that are not yet recovered, and the deductions that payroll takes in this cycle. Use the search box of a list to find an employee, an advance or a salary component. Select a column heading to sort the list by that column. Select it again to reverse the order.
 
 The cards at the top show the number of pending advances, the amount not yet recovered, the advances that are due and not yet scheduled, and the total of the deductions of the cycle.
 
 ### Auto-recovery
 
-The **Advance recovery in payroll** line shows if auto-recovery is active for the company. When it is active, CentHR deducts overdue advances from the salary when you generate payroll. Select **Configure in Payroll settings** to change it. You must select a company first.
+The **Auto-recovery on** or **off** label shows if auto-recovery is active for the company. When it is active, CentHR deducts overdue advances from the salary when you generate payroll. Select the label to change it. You must select a company first.
 
 ### Pending employee advances
 
@@ -265,11 +265,10 @@ This list shows paid advances that the employee has not settled by a claim or a 
 
 | Column | Meaning |
 |---|---|
-| **Due date** | The date by which the employee must settle the advance |
-| **Status** | See the table below |
-| **Disbursed** | The amount that was paid to the employee |
-| **Recovered** | The amount settled so far by expense claims, returns and salary deductions |
-| **Pending** | The amount that is still to recover |
+| **Due** | The status in the table below, and the date by which the employee must settle the advance |
+| **Recovered** | The amount settled so far by expense claims, returns and salary deductions, of the amount paid |
+| **Unrecovered** | The amount that is still to recover |
+| **Scheduled** | The part that a salary deduction takes when payroll runs |
 
 | Status | Meaning |
 |---|---|
@@ -277,13 +276,13 @@ This list shows paid advances that the employee has not settled by a claim or a 
 | **Due this cycle** | The due date is in this cycle |
 | **Upcoming** | The due date is after this cycle |
 | **No due date** | The advance has no due date. Payroll treats it as due from its posting date |
-| **Recovery scheduled** | A salary deduction for the advance exists already |
 
 To recover an advance from salary:
 
 1. Select **Recover** on the row of the advance.
 2. Select the deduction component.
-3. Select **Recover**.
+3. Change the amount to recover only a part. The rest stays on the advance, and you can recover it in a later cycle.
+4. Select **Add deduction**.
 
 CentHR submits an additional salary deduction. The salary slip of the cycle reduces the net pay by that amount, and HRMS records it as a return on the advance.
 

@@ -23,6 +23,7 @@ class PMSScoreSheet(Document):
 		self.set_employee_details()
 		self.validate_one_per_quarter()
 		self.validate_normalized_score()
+		self.validate_manual_increment()
 		# A sheet migrated from the CentHR site keeps the increment that was decided there
 		if not frappe.flags.centhr_migration:
 			self.calculate()
@@ -53,11 +54,19 @@ class PMSScoreSheet(Document):
 		if self.check_normalized_score and not 0 <= flt(self.normalized_score) <= 100:
 			frappe.throw(_("The normalized score must be between 0 and 100."))
 
+	def validate_manual_increment(self):
+		if self.set_increment_by_hand and not 0 <= flt(self.manual_increment) <= 100:
+			frappe.throw(_("The increment must be between 0 and 100%."))
+
 	def calculate(self):
-		"""The increment band the final score falls in, and the CTC it gives."""
+		"""The increment band the final score falls in, or HR's own increment, and the CTC it gives."""
 		band = find_band_row(self.final_score, get_settings(self.company).increments)
 		self.outcome = band.status if band else None
 		self.increment = flt((band.increment_ or "").replace("%", "")) if self.outcome == "Increment" else 0
+		if self.set_increment_by_hand:
+			self.increment = flt(self.manual_increment)
+			if self.increment:
+				self.outcome = "Increment"
 		if self.docstatus == 0:
 			self.old_ctc, self.currency = get_current_ctc(self.employee)
 		self.new_ctc = flt(self.old_ctc) * (1 + self.increment / 100)
@@ -70,6 +79,14 @@ class PMSScoreSheet(Document):
 
 	def before_submit(self):
 		self.status = "Approved"
+
+	def set_increment(self, percent: float | None) -> None:
+		"""HR's own increment for this employee. None goes back to the company's increment bands."""
+		if self.docstatus != 0:
+			frappe.throw(_("The increment of an approved Score Sheet can no longer change."))
+		self.set_increment_by_hand = int(percent is not None)
+		self.manual_increment = flt(percent)
+		self.save()
 
 	def reject(self) -> None:
 		if self.docstatus != 0:
