@@ -157,7 +157,10 @@ export interface Totals {
 	net_pay: number
 }
 export interface Obligation {
+	/** The obligation, or its liability account while it is only suggested. */
 	name: string
+	/** False for a component that payroll books and nobody set up; its deadline is the usual one. */
+	saved: boolean
 	obligation_name: string
 	company: string
 	/** The company's currency; every amount of the obligation is in it. */
@@ -165,6 +168,8 @@ export interface Obligation {
 	frequency: string
 	/** "Day of month" or "Working days after cycle end", for a monthly obligation. */
 	due_rule: string | null
+	due_day: number | null
+	due_months: string | null
 	working_days: number | null
 	/** The primary liability account: the first of `accounts`. */
 	liability_account: string
@@ -455,15 +460,8 @@ export const recoverAdvance = (advance: string, salaryComponent: string, payroll
 	api<string>(`${METHOD}.recover_advance`, { advance, salary_component: salaryComponent, payroll_date: payrollDate, amount })
 export const getReports = () => api<Record<string, any>[]>(`${METHOD}.get_reports`)
 export const getCompliance = (scope: Scope) =>
-	api<{ obligations: Obligation[]; untracked?: UntrackedAccount[]; no_access?: boolean }>(`${METHOD}.get_compliance`, args(scope))
-/** A liability account that salary components are booked to and no obligation tracks. */
-export interface UntrackedAccount {
-	account: string
-	components: string[]
-	/** What the period's salary slips book to it. */
-	amount: number
-	suggestion: Record<string, any>
-}
+	api<{ obligations: Obligation[]; can_set_up?: boolean; no_access?: boolean }>(`${METHOD}.get_compliance`, args(scope))
+/** Saves the suggested obligation of liability accounts that have none yet; returns their names. */
 export const setUpObligations = (scope: Scope, accounts: string[]) => api<string[]>(`${METHOD}.set_up_obligations`, { ...args(scope), accounts })
 /** `period` is the dates the amount accrued in; `reference` the challan or remittance number. */
 /** With `schedule`, the request remits the chosen employees' share, and the unallocated amount when asked. */

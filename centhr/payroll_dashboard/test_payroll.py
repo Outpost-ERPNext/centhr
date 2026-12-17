@@ -171,7 +171,9 @@ class TestPayrollRun(PayrollTestCase):
 		request = compliance.request_payment(obligation.name, 500, self.bank, " CHALLAN-9 ", self.scope)
 		with self.assertRaises(frappe.ValidationError):
 			compliance.request_payment(obligation.name, 100, self.bank)
-		summary = compliance.get_compliance(self.scope)["obligations"][-1]
+		summary = next(
+			o for o in compliance.get_compliance(self.scope)["obligations"] if o["name"] == obligation.name
+		)
 		self.assertEqual(summary["open_request"], request)
 		self.assertEqual(summary["requests"][0]["reference"], "CHALLAN-9")
 		# The deadline is years away, so nothing is urgent yet

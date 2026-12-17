@@ -37,6 +37,7 @@ flowchart LR
 | Additional Salary | Employee, salary component |
 | Salary Slip | Date range, employee |
 | Payroll Entry | Date range |
+| Statutory Obligation | — . Migrate the accounts first |
 
 ## Migrate a category
 

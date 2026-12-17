@@ -45,6 +45,7 @@ from centhr.api.migrate.salary_component import SalaryComponentMigrator
 from centhr.api.migrate.salary_slip import SalarySlipMigrator
 from centhr.api.migrate.salary_structure import SalaryStructureMigrator
 from centhr.api.migrate.salary_structure_assignment import SalaryStructureAssignmentMigrator
+from centhr.api.migrate.statutory_obligation import StatutoryObligationMigrator
 
 TOOL = "Centhr Data Migration Tool"
 SETTINGS = "CentHr Settings"
@@ -53,7 +54,7 @@ LOGGER = "CentHR API Logger"
 # The logger's DocType select, whose options are fixed in its JSON
 LOGGER_FIELD = "doctypes"
 # The tool's last field in its JSON; custom tabs follow it
-LAST_TOOL_FIELD = "pms_score_sheet_table"
+LAST_TOOL_FIELD = "statutory_obligation_table"
 MIGRATORS = {
 	"account": AccountMigrator,
 	"cost_center": CostCenterMigrator,
@@ -86,6 +87,7 @@ MIGRATORS = {
 	"pms_form_allocation": PmsFormAllocationMigrator,
 	"pms_question_form": PmsQuestionFormMigrator,
 	"pms_score_sheet": PmsScoreSheetMigrator,
+	"statutory_obligation": StatutoryObligationMigrator,
 }
 
 

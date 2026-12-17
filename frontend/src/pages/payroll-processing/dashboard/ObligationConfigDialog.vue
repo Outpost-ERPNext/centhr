@@ -148,7 +148,7 @@ const RULE_TONES: Record<string, Tone> = { Monthly: "green", Quarterly: "blue", 
 
 /** Set up the statutory obligations of the company without leaving the dashboard. What a user may do
  * here follows their rights on Statutory Obligation. */
-const props = defineProps<{ company: string; /** Opens the form with these values in place of the list. */ suggestion?: Record<string, any> | null }>()
+const props = defineProps<{ company: string; /** Opens the form in place of the list: on this obligation by its `name`, or on a new one with these values. */ record?: Record<string, any> | null }>()
 const emit = defineEmits<{ changed: [] }>()
 const open = defineModel<boolean>("open", { default: false })
 
@@ -179,11 +179,14 @@ watch(editing, (record) => {
 	if (record) accounts.value = record.accounts?.length ? [...record.accounts] : [record.liability_account || ""]
 })
 const workingDays = computed(() => editing.value?.frequency === "Monthly" && editing.value?.due_rule === WORKING_DAYS)
-watch(open, (value) => {
+watch(open, async (value) => {
 	if (!value) return
 	editing.value = null
-	if (props.suggestion) add({ ...props.suggestion })
-	reload()
+	const { record } = props
+	if (record && !record.name) add({ ...record })
+	await reload()
+	const saved = record?.name && rows.value.find((row) => row.name === record.name)
+	if (saved && rights.value.write) edit(saved)
 })
 
 const heading = computed(() => (!editing.value ? "Statutory obligations" : editing.value.name ? `Edit ${editing.value.obligation_name}` : "Add obligation"))

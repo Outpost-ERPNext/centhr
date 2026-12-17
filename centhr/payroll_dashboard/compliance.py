@@ -52,8 +52,51 @@ def get_compliance(scope: Scope) -> dict:
 		obligation.accounts = accounts.get(obligation.name) or [obligation.liability_account]
 		if obligation.company not in journals:
 			journals[obligation.company] = payroll_journals(obligation.company, scope)
-		rows.append(summarize(obligation, scope, journals[obligation.company]))
-	return {"obligations": rows, "untracked": get_untracked(scope)}
+		rows.append({**summarize(obligation, scope, journals[obligation.company]), "saved": True})
+	for account in get_untracked(scope):
+		# Payroll owes these too, so they are listed before anyone sets them up
+		if scope.company not in journals:
+			journals[scope.company] = payroll_journals(scope.company, scope)
+		rows.append({**summarize(as_suggestion(account), scope, journals[scope.company]), "saved": False})
+	return {
+		"obligations": sorted(rows, key=lambda row: row["obligation_name"].lower()),
+		"can_set_up": bool(frappe.has_permission("Statutory Obligation", "create")),
+	}
+
+
+def as_suggestion(untracked: dict) -> frappe._dict:
+	"""An account without an obligation in the shape `summarize` takes, named after the account."""
+	suggestion = untracked["suggestion"]
+	return frappe._dict(
+		{field: suggestion.get(field) for field in OBLIGATION_FIELDS},
+		name=untracked["account"],
+		accounts=[untracked["account"]],
+	)
+
+
+def get_obligation(name: str, scope: Scope):
+	"""The obligation, or the suggested one when `name` is a liability account that has none yet."""
+	if frappe.db.exists("Statutory Obligation", name):
+		return frappe.get_doc("Statutory Obligation", name)
+	company = frappe.db.get_value("Account", name, "company")
+	found = next(
+		(
+			row
+			for row in get_untracked(Scope(company, scope.from_date, scope.to_date))
+			if row["account"] == name
+		),
+		None,
+	)
+	if not found:
+		frappe.throw(_("{0} is not a statutory obligation.").format(name), frappe.DoesNotExistError)
+	return frappe.get_doc(
+		{
+			"doctype": "Statutory Obligation",
+			**found["suggestion"],
+			"name": name,
+			"accounts": [{"account": name}],
+		}
+	)
 
 
 def get_accounts(obligations: list[str]) -> dict[str, list[str]]:
@@ -237,8 +280,11 @@ def next_deadline(obligation, cycle_end: date) -> date | None:
 		return None
 	if obligation.frequency == "Monthly" and obligation.due_rule == WORKING_DAYS_RULE:
 		return add_working_days(getdate(cycle_end), obligation.working_days or 7, obligation.company)
-	doc = frappe.get_doc("Statutory Obligation", obligation.name)
+	doc = frappe.get_doc({"doctype": "Statutory Obligation", **{f: obligation.get(f) for f in OBLIGATION_FIELDS}})
 	months = doc.due_month_list()
+	if months and obligation.frequency == "Quarterly":
+		# What payroll accrues in a quarter's last month is remitted with the next quarter
+		cycle_end = getdate(add_months(getdate(cycle_end).replace(day=1), 1))
 	if not months:
 		return due_date(getdate(add_months(cycle_end, 1)), obligation.due_day)
 	for offset in range(0, 13):
@@ -538,7 +584,7 @@ class ObligationBreakdown:
 	holds beyond that was booked without a salary slip."""
 
 	def __init__(self, obligation: str, scope: Scope):
-		self.obligation = frappe.get_doc("Statutory Obligation", obligation)
+		self.obligation = get_obligation(obligation, scope)
 		self.obligation.check_permission("read")
 		frappe.has_permission("GL Entry", "read", throw=True)
 		self.scope = Scope(self.obligation.company, scope.from_date, scope.to_date)

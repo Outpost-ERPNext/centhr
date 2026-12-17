@@ -109,11 +109,12 @@ export function formatNumber(value: number | string | null | undefined, precisio
 	})
 }
 
-export function formatCurrency(value: number | string | null | undefined, currency?: string | null): string {
+/** With `symbol`, "₦1,250.00" in place of "NGN 1,250.00", for a table of one currency. */
+export function formatCurrency(value: number | string | null | undefined, currency?: string | null, symbol = false): string {
 	if (value === null || value === undefined || value === "") return ""
 	const code = currency || sysdefaults().currency
 	try {
-		return Number(value).toLocaleString(undefined, code ? { style: "currency", currency: code } : {})
+		return Number(value).toLocaleString(undefined, code ? { style: "currency", currency: code, currencyDisplay: symbol ? "narrowSymbol" : "symbol" } : {})
 	} catch {
 		return formatNumber(value, 2)
 	}

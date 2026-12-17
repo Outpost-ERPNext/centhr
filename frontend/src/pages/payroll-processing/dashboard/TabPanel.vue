@@ -10,6 +10,7 @@
 			>
 				{{ count }}
 			</span>
+			<span v-if="badge" class="rounded-full bg-ch-green-bg px-2 py-0.5 text-[11.5px] font-medium text-ch-green-ink">{{ badge }}</span>
 			<span v-if="hint" class="min-w-0 truncate text-[12.5px] text-ch-ink-3">{{ hint }}</span>
 			<div class="ml-auto flex flex-wrap items-center gap-2">
 				<div v-if="searchPlaceholder" class="relative w-48">
@@ -39,6 +40,8 @@ defineProps<{
 	/** Shown next to the title; in `tone` when it is above zero. */
 	count?: number
 	tone?: Tone
+	/** A green label next to the title, such as the period. */
+	badge?: string
 	hint?: string
 	/** Shows the search box. */
 	searchPlaceholder?: string

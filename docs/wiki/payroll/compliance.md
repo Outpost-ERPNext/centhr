@@ -7,6 +7,12 @@ order: 6
 
 A statutory obligation is an amount that the company must pay to an authority, for example tax or pension deducted from salaries. The Compliance tab of the [Payroll Dashboard](payroll-dashboard) shows what each obligation accrued in the cycle, what was paid and when it is due.
 
+## Where the list comes from
+
+The list has a row for each obligation of the company. It also has a row for each liability account that payroll books a salary component to, even if nobody set it up. CentHR names such a row after the salary component and gives it the usual deadline. To change the name or the deadline, select the name of the row and save the form. To hide a row, save it as **Disabled**.
+
+To use the list of obligations from the site of the company, open the **Statutory Obligation** tab of the [Data Migration Tool](../administration/data-migration). Do this before you save a suggested row. The tool does not change an obligation that CentHR has already.
+
 ## Set up an obligation
 
 Select **Configure obligations** on the Compliance tab. A dialog lists the obligations of the company. For each obligation, the list shows the deadline rule, for example **Monthly · day 10** or **Monthly · 7 working days after the cycle**, and the linked accounts. Select **Add obligation** to create one, or **Edit** to change one. You can also disable or delete an obligation. Select **Desk** to open the list of obligations in Desk. If you do not have permission to change obligations, the list is read-only.
@@ -32,19 +38,20 @@ In the dialog, select **Add account** to link another liability account. An obli
 The tab opens on the pay cycle of the dashboard. To see other dates, for example a quarter:
 
 1. Select the first and the last date in **Period**.
-2. Select **Apply**.
+2. Select **Apply Filter**.
 
-The label on the right shows **Custom period** and the dates. Select **Reset to cycle** to go back to the pay cycle.
+The label on the right shows **Custom period** and the dates. Select **Reset to Cycle** to go back to the pay cycle.
 
 ## Read the list
 
 | Column | Meaning |
 |---|---|
 | **Payable (Cr)** | What the payroll of the period accrued to the liability accounts, and what other vouchers credited to them in the period |
-| **Accrual vouchers** | The number of vouchers that booked these credits |
-| **Remitted (Dr)** | What was paid from the liability accounts in the period. **Unpaid** means that nothing was paid |
-| **Balance** | Payable less remitted |
-| **Due deadline** | The date of the next deadline, and how many days are left or late |
+| **Accrual vouchers** | The vouchers that booked these credits |
+| **Remitted (Dr)** | What was paid from the liability accounts in the period |
+| **Payment details** | The vouchers that paid it. **Unpaid** means that nothing was paid |
+| **Balance** | Payable less remitted. **Over-remitted** shows how much more was paid than accrued |
+| **Due deadline** | The date of the next deadline for a monthly obligation, or the due months for the others |
 
 The payroll of the period is the accrual journal entries of its submitted salary slips and of its payroll entries. They count even when they are posted after the period, for example on payout day. A debit in such a journal entry reduces what it accrued; it is not a remittance. A payroll entry of another period does not count, even when its journal entry is posted in this period.
 
@@ -54,7 +61,7 @@ The cards above the list show the totals of all obligations and the worst deadli
 
 A monthly obligation falls due in the month after the period, on its due day. With the rule **Working days after cycle end**, it falls due that many working days after the last day of the period. CentHR does not count the holidays of the company's default holiday list. Past the end of that list, or when the company has none, it does not count Saturdays and Sundays.
 
-Other obligations fall due in their next due month. An obligation with the frequency **No deadline** shows **No deadline** and is never overdue.
+Other obligations fall due in their next due month. A quarterly obligation falls due in the first due month after the month in which the period ends. An obligation with the frequency **No deadline** shows **Nil** and is never overdue.
 
 | Deadline status | Meaning |
 |---|---|

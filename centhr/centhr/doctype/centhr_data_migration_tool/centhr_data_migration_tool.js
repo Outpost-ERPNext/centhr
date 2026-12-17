@@ -371,6 +371,17 @@ centhr.migration.SECTIONS = {
 			["docstatus", __("Approved"), "Check"],
 		],
 	},
+	statutory_obligation: {
+		doctype: "Statutory Obligation",
+		label: __("Statutory Obligation"),
+		filters: [],
+		columns: [
+			["compliance_name", __("Obligation")],
+			["company", __("Company")],
+			["deadline_type", __("Deadline Type")],
+			["due_month", __("Due Month")],
+		],
+	},
 };
 
 const form_events = {

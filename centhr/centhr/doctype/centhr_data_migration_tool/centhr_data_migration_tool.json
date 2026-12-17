@@ -274,7 +274,13 @@
   "pms_score_sheet_fetch",
   "pms_score_sheet_records_section",
   "pms_score_sheet_summary",
-  "pms_score_sheet_table"
+  "pms_score_sheet_table",
+  "statutory_obligation_tab",
+  "statutory_obligation_filters_section",
+  "statutory_obligation_fetch",
+  "statutory_obligation_records_section",
+  "statutory_obligation_summary",
+  "statutory_obligation_table"
  ],
  "fields": [
   {
@@ -1637,13 +1643,43 @@
    "fieldname": "pms_score_sheet_table",
    "fieldtype": "HTML",
    "label": "Records"
+  },
+  {
+   "fieldname": "statutory_obligation_tab",
+   "fieldtype": "Tab Break",
+   "label": "Statutory Obligation"
+  },
+  {
+   "fieldname": "statutory_obligation_filters_section",
+   "fieldtype": "Section Break",
+   "label": "Filters"
+  },
+  {
+   "fieldname": "statutory_obligation_fetch",
+   "fieldtype": "Button",
+   "label": "Fetch Details"
+  },
+  {
+   "fieldname": "statutory_obligation_records_section",
+   "fieldtype": "Section Break",
+   "label": "Records"
+  },
+  {
+   "fieldname": "statutory_obligation_summary",
+   "fieldtype": "HTML",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "statutory_obligation_table",
+   "fieldtype": "HTML",
+   "label": "Records"
   }
  ],
  "grid_page_length": 50,
  "hide_toolbar": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-17 12:00:00.000000",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "Centhr Data Migration Tool",

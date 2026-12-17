@@ -49,6 +49,8 @@ ATTACH_FIELDTYPES = ("Attach", "Attach Image")
 
 class Migrator:
 	doctype: str
+	# The DocType on the CentHR site, when it has another name there
+	remote_doctype: str | None = None
 	# Columns that the tool shows, read from the CentHR site
 	list_fields: tuple[str, ...]
 	# Fields that identify the same record on this site
@@ -73,6 +75,10 @@ class Migrator:
 		self.notes = []
 		self.copying = set()
 
+	@property
+	def source_doctype(self) -> str:
+		return self.remote_doctype or self.doctype
+
 	@classmethod
 	def get_sync_method(cls) -> str:
 		return f"{cls.__module__}.migrate"
@@ -86,7 +92,7 @@ class Migrator:
 			return []
 
 		rows = self.client.get_all(
-			self.doctype, remote_filters, list({"name", *self.list_fields}), order_by=self.order_by
+			self.source_doctype, remote_filters, list({"name", *self.list_fields}), order_by=self.order_by
 		)
 		self.set_status(rows)
 		return rows
@@ -205,7 +211,7 @@ class Migrator:
 	# Migrate
 
 	def migrate_record(self, name: str) -> frappe._dict:
-		self.remote = self.client.get_doc(self.doctype, name)
+		self.remote = self.client.get_doc(self.source_doctype, name)
 		values = self.prepare(self.remote)
 
 		existing = self.find_existing(values)
@@ -407,7 +413,7 @@ class Migrator:
 	def insert_log(self, name: str, result: frappe._dict) -> str:
 		log_fields = result.log_fields or {
 			"request_method": "GET",
-			"endpoint": self.client.get_url(self.doctype, name),
+			"endpoint": self.client.get_url(self.source_doctype, name),
 			"api_response": frappe.as_json(self.remote)[:RESPONSE_LOG_LIMIT],
 		}
 		log = frappe.get_doc(

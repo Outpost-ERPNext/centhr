@@ -154,7 +154,11 @@ class TestAnalyticsAndCompliance(PayrollTestCase):
 			}
 		).insert()
 		row = next(r for r in untracked_obligations.get_untracked(scope) if r["account"] == account)
-		self.assertEqual(row["suggestion"]["working_days"], 7)
+		self.assertEqual(row["suggestion"]["due_day"], 7)
+		# Listed, and explained per employee, before it is set up
+		listed = next(o for o in compliance.get_compliance(scope)["obligations"] if o["name"] == account)
+		self.assertFalse(listed["saved"])
+		self.assertEqual(compliance.ObligationBreakdown(account, scope).run()["payable"], listed["payable"])
 		self.assertEqual(len(untracked_obligations.set_up(scope, [account])), 1)
 		self.assertNotIn(account, [r["account"] for r in untracked_obligations.get_untracked(scope)])
 		tracked = [a for o in compliance.get_compliance(scope)["obligations"] for a in o["accounts"]]

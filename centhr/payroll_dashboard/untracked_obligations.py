@@ -1,21 +1,23 @@
 """Statutory components that payroll books to a liability account but no obligation tracks, such as a
-pension or a levy nobody set up on the Compliance tab, and setting them up."""
+pension or a levy nobody set up. The Compliance tab lists them with a suggested name and deadline."""
 
 import re
 
 import frappe
 from frappe import _
-from frappe.utils import flt
 
 from centhr.payroll_dashboard.scope import Scope
 
 # Nigerian statutory payments and when each usually falls due. HR can change it afterwards. Matched as
 # whole words, as ITF is also part of NSITF; the first match wins.
 USUAL_SCHEDULES = [
-	(r"nsitf", {"frequency": "Monthly", "due_rule": "Day of month", "due_day": 16}),
+	(r"nsitf", {"frequency": "Yearly", "due_months": "3", "due_day": 31}),
 	(r"itf", {"frequency": "Yearly", "due_months": "3", "due_day": 31}),
-	(r"pension", {"frequency": "Monthly", "due_rule": "Working days after cycle end", "working_days": 7}),
+	(r"pension", {"frequency": "Monthly", "due_rule": "Day of month", "due_day": 7}),
 	(r"nhf|housing fund", {"frequency": "Monthly", "due_rule": "Day of month", "due_day": 30}),
+	(r"nhis|health insurance", {"frequency": "Quarterly", "due_months": "3,6,9,12", "due_day": 31}),
+	(r"leave allowance", {"frequency": "Bi-Annually", "due_months": "7,12", "due_day": 31}),
+	(r"bonus", {"frequency": "Yearly", "due_months": "12", "due_day": 31}),
 	(r"paye|payee|tax", {"frequency": "Monthly", "due_rule": "Day of month", "due_day": 10}),
 ]
 OTHER_SCHEDULE = {"frequency": "No deadline"}
@@ -23,8 +25,8 @@ OTHER_SCHEDULE = {"frequency": "No deadline"}
 
 def get_untracked(scope: Scope) -> list[dict]:
 	"""The liability accounts the company's salary components are booked to that no obligation has,
-	each with its components, what the cycle's slips book to it and a suggested obligation."""
-	if not scope.company or not frappe.has_permission("Statutory Obligation", "create"):
+	each with its components and a suggested obligation."""
+	if not scope.company or not frappe.has_permission("Statutory Obligation", "read"):
 		return []
 	components: dict[str, set] = {}
 	for row in frappe.get_all(
@@ -64,7 +66,6 @@ def get_untracked(scope: Scope) -> list[dict]:
 			{
 				"account": account,
 				"components": names,
-				"amount": get_booked_amount(scope, account),
 				"suggestion": suggestion,
 			}
 		)
@@ -87,13 +88,6 @@ def active_components(names: set[str]) -> list[str]:
 	return frappe.get_all(
 		"Salary Component", filters={"name": ["in", list(names)], "disabled": 0}, pluck="name", order_by="name asc"
 	)
-
-
-def get_booked_amount(scope: Scope, account: str) -> float:
-	from centhr.payroll_dashboard.compliance import component_accounts, slip_lines
-
-	_slips, lines = slip_lines(scope, component_accounts(scope.company, [account]))
-	return flt(sum(flt(line.amount) for line in lines), 2)
 
 
 def suggest(components: list[str], account: str, company: str) -> dict:
