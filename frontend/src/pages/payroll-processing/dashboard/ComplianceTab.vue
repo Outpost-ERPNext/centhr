@@ -73,11 +73,8 @@
 					</div>
 				</template>
 				<template #cell-accruals="{ row }">
-					<a v-if="row.accruals.length === 1" :href="voucherRoute(row.accruals[0])" target="_blank" :class="CHIP" :title="row.accruals[0].voucher_no">
-						<span class="lucide-file-text size-3" aria-hidden="true" />1 Voucher
-					</a>
-					<button v-else-if="row.accruals.length" type="button" :class="CHIP" @click="vouchers = row.name">
-						<span class="lucide-file-text size-3" aria-hidden="true" />{{ row.accruals.length }} Vouchers
+					<button v-if="row.accruals.length" type="button" :class="CHIP" @click="openVouchers(row.name, 'accruals')">
+						<span class="lucide-file-text size-3" aria-hidden="true" />{{ row.accruals.length }} {{ row.accruals.length === 1 ? "Voucher" : "Vouchers" }}
 					</button>
 					<span v-else class="text-ch-ink-3">—</span>
 				</template>
@@ -86,7 +83,7 @@
 				</template>
 				<template #cell-payments="{ row }">
 					<a v-if="row.payments.length === 1" :href="voucherRoute(row.payments[0])" target="_blank" class="inline-block max-w-full truncate rounded-3 bg-ch-green-bg px-1 py-0.5 align-middle text-[11px] font-medium text-ch-green-ink hover:underline" :title="row.payments[0].voucher_no">{{ row.payments[0].voucher_no }}</a>
-					<button v-else-if="row.payments.length" type="button" :class="CHIP" class="!text-ch-green-ink" @click="vouchers = row.name">
+					<button v-else-if="row.payments.length" type="button" :class="CHIP" class="!text-ch-green-ink" @click="openVouchers(row.name, 'payments')">
 						<span class="lucide-file size-3" aria-hidden="true" />{{ row.payments.length }} Payments
 					</button>
 					<span v-else class="italic text-ch-ink-3">Unpaid</span>
@@ -104,7 +101,7 @@
 				</template>
 				<template #cell-actions="{ row }">
 					<div class="flex items-center justify-end gap-1.5">
-						<button v-if="row.requests.length" type="button" :title="`Payment requests of ${row.obligation_name}`" @click="vouchers = row.name">
+						<button v-if="row.requests.length" type="button" :title="`Payment requests of ${row.obligation_name}`" @click="openVouchers(row.name, 'requests')">
 							<StatusBadge pill :tone="REQUEST_TONES[(row as Obligation).requests[0].status]" :status="requestNote(row as Obligation)" />
 						</button>
 						<Button
@@ -130,7 +127,7 @@
 	<ObligationPaymentDialog :obligation="requesting" :period="period" @close="requesting = null" @requested="reload" />
 	<ObligationConfigDialog v-model:open="configOpen" :company="scope.company" :record="configFor" @changed="refresh" />
 	<ObligationBreakdownDialog :scope="period" :obligation="breakdown" @close="breakdown = null" />
-	<ObligationVouchersDialog :obligation="shownVouchers" @close="vouchers = null" @changed="refresh" />
+	<ObligationVouchersDialog :obligation="shownVouchers" :kind="voucherList" @close="voucherList = null" @changed="refresh" />
 </template>
 
 <script setup lang="ts">
@@ -141,7 +138,7 @@ import StatCard from "@/components/StatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { sortRows, useSort } from "@/data/clientTable"
 import { cycleLabel, cycleMonth } from "@/data/payroll"
-import { DASHBOARD, REQUEST_TONES, getCompliance, setUpObligations, useTabData, type Obligation, type Scope, type Voucher } from "@/data/payrollDashboard"
+import { DASHBOARD, REQUEST_TONES, getCompliance, setUpObligations, useTabData, type Obligation, type Scope, type VoucherList, voucherRoute } from "@/data/payrollDashboard"
 import { formatCurrency, formatDateShort, pickerDateFormat } from "@/utils/format"
 import type { Tone } from "@/utils/status"
 import ObligationBreakdownDialog from "./ObligationBreakdownDialog.vue"
@@ -219,9 +216,6 @@ function deadlineClass(row: Obligation) {
 	return !row.deadline || row.frequency === "Monthly" ? "border-ch-line text-ch-ink-2" : "border-transparent bg-ch-blue-bg text-ch-blue-ink"
 }
 
-/** Desk opens a voucher by the slug of its DocType. */
-const voucherRoute = (voucher: Voucher) => `/desk/${voucher.voucher_type.toLowerCase().replace(/ /g, "-")}/${encodeURIComponent(voucher.voucher_no)}`
-
 /** "3 days late", "Due today", "Due in 12 days", or "Never overdue" without a deadline. */
 function deadlineNote(row: Obligation) {
 	if (row.balance < 0) return "Over-remitted"
@@ -278,6 +272,11 @@ const breakdown = ref<Obligation | null>(null)
 const requesting = ref<Obligation | null>(null)
 // By name, so the dialog follows the row when a request in it is approved and the tab reloads
 const vouchers = ref<string | null>(null)
+const voucherList = ref<VoucherList | null>(null)
+function openVouchers(name: string, list: VoucherList) {
+	vouchers.value = name
+	voucherList.value = list
+}
 const shownVouchers = computed(() => obligations.value.find((o) => o.name === vouchers.value) || null)
 
 const amount = (label: string, key: string, width: string): Column => ({ key, label, width, align: "right", format: (v, r) => (v ? money(v, r.currency) : "—"), sortable: true })

@@ -84,17 +84,19 @@ Select **Export (Excel)** to download the breakdown. CentHR finds the components
 
 ## See the vouchers and the payment requests
 
-Select the number of vouchers, the payment vouchers or the payment request status on the row. The dialog lists each accrual voucher and each payment voucher of the period with its type, date and amount. **Payroll** marks an accrual journal entry of the period's payroll. Use the search box to find a voucher by its number, type or date. Select a voucher to open it in Desk. The dialog also lists the payment requests of the obligation with their status.
+Select the number of vouchers on the row. A dialog lists the accrual vouchers of the period with their number, type, amount and posting date. Select the number of payments to see the payment vouchers. When there is one payment, its number opens it directly. Use the search box to find a voucher by its number, type or date. Select a voucher to open it in Desk.
+
+Select the payment request status on the row to see the payment requests of the obligation.
 
 ## Pay an obligation
 
-1. On the Compliance tab, select **Request payment** on the row. The dialog shows what is payable, remitted and outstanding in the period.
-2. Optional: change the **Purpose**. When it is empty, CentHR uses the name of the obligation and the period.
-3. When the salary slips of the period carry the obligation, **Pay by employee schedule** is selected and lists each contributing employee with their amount. All employees are selected. Clear the employees whose share you do not pay now, or use the filter with **Select all** and **Deselect all**. Select **Unallocated** to also pay what was booked without a salary slip. The amount is the total of the selected rows. To enter an amount yourself, clear **Pay by employee schedule**.
-4. Check the account in **Pay from**.
+1. On the Compliance tab, select **Request Payment** on the row. The cards show the total payable, what is paid to date, the remaining balance and the requested amount.
+2. Optional: change the **Purpose of Payment**.
+3. Select the employees whose share you pay. All are selected at first. Use the filter, **Select All** and **Deselect All**. The **Unallocated** row is what was booked without a salary slip. The payment amount is the total of the selected rows. To type an amount, select **Enter another amount**.
+4. Check the account in **Pay from**. CentHR enters the account of the obligation, the account of its last request or the default bank account of the company.
 5. Optional: enter the challan or remittance number in **Payment reference**.
-6. Select **Request payment**.
+6. Select **Submit Payment Request**.
 
-CentHR creates a Payment Request Form with the status **Pending Approval**. With an employee schedule, the form lists the employees and their amounts in **Employee Schedule**, for the approver. CentHR reads the amounts again from the salary slips. A user with the role Accounts Manager or System Manager approves or rejects it in the dialog of the row. A rejection needs a reason.
+CentHR creates a Payment Request Form with the status **Pending Approval**. With an employee schedule, the form lists the employees and their amounts in **Employee Schedule**, for the approver. CentHR reads the amounts again from the salary slips. A user with the role Accounts Manager or System Manager approves or rejects it in the list of payment requests of the row. A rejection needs a reason.
 
 After the approval, CentHR creates a draft bank entry. When the obligation has several liability accounts, the bank entry debits the amount of each employee in the schedule to the accounts where their salary components are booked. The rest, for example the unallocated amount or a request without a schedule, is debited to each account up to what it still holds for the period, in the order of the accounts. What is left is debited to the primary account. The payment reference becomes the reference number of the bank entry. Accounts reviews and submits it. The payment request then gets the status **Paid**. An obligation has one open payment request at a time.

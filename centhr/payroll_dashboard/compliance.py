@@ -248,6 +248,9 @@ def summarize(obligation, scope: Scope, journals: set[str] | None = None) -> dic
 		"days_left": (deadline - getdate(today())).days if deadline else None,
 		"status": deadline_status(balance, deadline),
 		"requests": requests,
+		"pay_from": obligation.payment_account
+		or next((r.payment_account for r in requests if r.payment_account), None)
+		or frappe.get_cached_value("Company", obligation.company, "default_bank_account"),
 		# One request at a time: a pending or approved one has to be paid or rejected first
 		"open_request": next((r.name for r in requests if r.status in OPEN_STATES), None),
 	}

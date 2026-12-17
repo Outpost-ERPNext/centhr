@@ -94,7 +94,7 @@
 import { computed, ref, watch } from "vue"
 import { Button, Dialog, LoadingIndicator } from "frappe-ui"
 import StatCard from "@/components/StatCard.vue"
-import { exportObligationBreakdown, getObligationBreakdown, type Obligation, type ObligationBreakdown, type Scope, type Voucher } from "@/data/payrollDashboard"
+import { exportObligationBreakdown, getObligationBreakdown, type Obligation, type ObligationBreakdown, type Scope, voucherRoute } from "@/data/payrollDashboard"
 import { formatCurrency, formatDate, formatNumber } from "@/utils/format"
 import SalarySlipQuickView from "../SalarySlipQuickView.vue"
 
@@ -121,9 +121,7 @@ watch(
 	{ immediate: true }
 )
 
-const money = (value: number) => formatCurrency(value, props.obligation?.currency || breakdown.value?.rows[0]?.currency)
-/** Desk opens a voucher by the slug of its DocType. */
-const voucherRoute = (voucher: Voucher) => `/desk/${voucher.voucher_type.toLowerCase().replace(/ /g, "-")}/${encodeURIComponent(voucher.voucher_no)}`
+const money = (value: number) => formatCurrency(value, props.obligation?.currency || breakdown.value?.rows[0]?.currency, true)
 
 async function exportRows() {
 	exporting.value = true

@@ -177,6 +177,8 @@ export interface Obligation {
 	/** What each liability account accrued, remitted and still holds in the period. */
 	account_balances: { account: string; payable: number; remitted: number; balance: number }[]
 	payment_account: string | null
+	/** The account a new request starts with: its own, the last request's or the company's default bank. */
+	pay_from: string | null
 	payable: number
 	remitted: number
 	balance: number
@@ -199,6 +201,10 @@ export interface Voucher {
 	/** An accrual journal of the period's payroll. */
 	payroll?: boolean
 }
+/** Which list of an obligation a dialog shows. */
+export type VoucherList = "accruals" | "payments" | "requests"
+/** Desk opens a voucher by the slug of its DocType. */
+export const voucherRoute = (voucher: Voucher) => `/desk/${voucher.voucher_type.toLowerCase().replace(/ /g, "-")}/${encodeURIComponent(voucher.voucher_no)}`
 /** A Payment Request Form: Accounts approves it before the bank entry is made. */
 export interface PaymentRequest {
 	name: string
