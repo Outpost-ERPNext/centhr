@@ -2,7 +2,7 @@
 	<div class="flex flex-col gap-3 px-5 pt-3">
 		<!-- Eleven cards: compact, six to a row, so the employees start high on the page -->
 		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-			<StatCard
+			<TintedStatCard
 				v-for="card in data?.cards || []"
 				:key="card.key"
 				clickable
@@ -235,7 +235,7 @@ import Pager from "@/components/Pager.vue"
 import SalaryStructureBulkDialog from "@/components/SalaryStructureBulkDialog.vue"
 import SalaryStructureDialog from "@/components/SalaryStructureDialog.vue"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
-import StatCard from "@/components/StatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { cycleLabel } from "@/data/payroll"
 import {

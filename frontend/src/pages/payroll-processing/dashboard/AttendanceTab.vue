@@ -1,7 +1,7 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 pt-3">
 		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7">
-			<StatCard compact
+			<TintedStatCard
 				v-for="card in cards"
 				:key="card.key"
 				clickable
@@ -10,6 +10,8 @@
 				:value="formatNumber(card.value)"
 				:sub="card.sub"
 				:tone="card.tone"
+				:color="card.color"
+				:icon="card.icon"
 				:loading="loading"
 				@click="filter = filter === card.key ? 'all' : card.key"
 			/>
@@ -103,7 +105,7 @@ import FilterBar from "@/components/FilterBar.vue"
 import FilterLink from "@/components/FilterLink.vue"
 import Pager from "@/components/Pager.vue"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
-import StatCard from "@/components/StatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import AttendanceDatesDialog from "./AttendanceDatesDialog.vue"
 import AttendanceRegisterGrid from "./AttendanceRegisterGrid.vue"
@@ -173,16 +175,16 @@ const FILTERS: Record<string, (r: Row) => boolean> = {
 const mismatchDays = computed(() => sum("checkin_mismatch"))
 
 const cards = computed(() => {
-	const list: { key: string; label: string; value: number; sub: string; tone?: Tone }[] = [
-		{ key: "all", label: "Employees", value: data.value?.length || 0, sub: `${formatNumber(sum("working_days"))} working days` },
-		{ key: "complete", label: "Full attendance", value: count("complete"), sub: "No absence, LWP or gaps", tone: "green" },
-		{ key: "absent", label: "Absent", value: sum("absent"), sub: `${count("absent")} employees`, tone: "red" },
-		{ key: "unpaid_leave", label: "Leave without pay", value: sum("unpaid_leave"), sub: `${count("unpaid_leave")} employees`, tone: "amber" },
-		{ key: "paid_leave", label: "Paid leave", value: sum("paid_leave"), sub: `${count("paid_leave")} employees`, tone: "blue" },
-		{ key: "unmarked", label: "Unmarked", value: sum("unmarked"), sub: `${count("unmarked")} employees`, tone: "amber" },
+	const list: { key: string; label: string; value: number; sub: string; tone?: Tone; color?: "purple"; icon?: string }[] = [
+		{ key: "all", label: "Employees", value: data.value?.length || 0, sub: `${formatNumber(sum("working_days"))} working days`, color: "purple", icon: "lucide-users" },
+		{ key: "complete", label: "Full attendance", value: count("complete"), sub: "No absence, LWP or gaps", tone: "green", icon: "lucide-calendar-check" },
+		{ key: "absent", label: "Absent", value: sum("absent"), sub: `${count("absent")} employees`, tone: "red", icon: "lucide-calendar-x" },
+		{ key: "unpaid_leave", label: "Leave without pay", value: sum("unpaid_leave"), sub: `${count("unpaid_leave")} employees`, tone: "amber", icon: "lucide-calendar-minus" },
+		{ key: "paid_leave", label: "Paid leave", value: sum("paid_leave"), sub: `${count("paid_leave")} employees`, tone: "blue", icon: "lucide-plane" },
+		{ key: "unmarked", label: "Unmarked", value: sum("unmarked"), sub: `${count("unmarked")} employees`, tone: "amber", icon: "lucide-circle-help" },
 	]
 	// Shown only when some check-in did not become attendance
-	if (mismatchDays.value) list.push({ key: "checkin_mismatch", label: "Check-in mismatch", value: mismatchDays.value, sub: `${count("checkin_mismatch")} employees`, tone: "amber" })
+	if (mismatchDays.value) list.push({ key: "checkin_mismatch", label: "Check-in mismatch", value: mismatchDays.value, sub: `${count("checkin_mismatch")} employees`, tone: "amber", icon: "lucide-fingerprint" })
 	return list
 })
 

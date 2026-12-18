@@ -1,9 +1,9 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 py-3">
 		<div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
-			<StatCard compact icon="lucide-hand-coins" label="Pending advances" :value="`${advances.length}`" :sub="advances.length ? plural(employeeCount, 'employee') : undefined" :loading="loading" />
-			<StatCard compact icon="lucide-wallet" label="Unrecovered amount" :value="money(sum(advances, 'pending_amount'))" tone="amber" :loading="loading" />
-			<StatCard
+			<TintedStatCard color="purple" icon="lucide-hand-coins" label="Pending advances" :value="`${advances.length}`" :sub="advances.length ? plural(employeeCount, 'employee') : undefined" :loading="loading" />
+			<TintedStatCard icon="lucide-wallet" label="Unrecovered amount" :value="money(sum(advances, 'pending_amount'))" tone="amber" :loading="loading" />
+			<TintedStatCard
 				compact
 				icon="lucide-alarm-clock"
 				label="Due, not scheduled"
@@ -12,7 +12,7 @@
 				:sub="due.length ? `${money(sum(due, 'recoverable_amount'))} to recover` : 'Nothing waits for recovery'"
 				:loading="loading"
 			/>
-			<StatCard compact icon="lucide-circle-minus" label="Deductions this cycle" :value="money(sum(deductions, 'amount'))" :sub="plural(deductions.length, 'deduction')" :loading="loading" />
+			<TintedStatCard color="teal" icon="lucide-circle-minus" label="Deductions this cycle" :value="money(sum(deductions, 'amount'))" :sub="plural(deductions.length, 'deduction')" :loading="loading" />
 		</div>
 
 		<section class="rounded-5 border border-ch-line bg-ch-surface">
@@ -150,7 +150,7 @@ import { computed, inject, ref, watch } from "vue"
 import { Button, dialog, toast } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
-import StatCard from "@/components/StatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { cycleLabel } from "@/data/payroll"
 import AdvanceQuickView from "../AdvanceQuickView.vue"

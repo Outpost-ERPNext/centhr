@@ -26,11 +26,11 @@
 		</div>
 
 		<div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
-			<StatCard compact icon="lucide-receipt-text" label="Total accrued (payable)" :value="money(total('payable'))" :loading="loading" />
-			<StatCard compact icon="lucide-circle-check" label="Total remitted (paid)" :value="money(total('remitted'))" tone="green" :loading="loading" />
-			<StatCard v-if="total('balance') < 0" compact icon="lucide-scale" label="Over-remitted (excess)" :value="`+${money(-total('balance'))}`" tone="amber" :loading="loading" />
-			<StatCard v-else compact icon="lucide-scale" label="Outstanding balance" :value="money(total('balance'))" :tone="total('balance') > 0 ? 'red' : 'green'" :loading="loading" />
-			<StatCard compact icon="lucide-calendar-clock" label="Deadline status" :value="overallStatus" :tone="STATUS_TONES[overallStatus]" :sub="statusNote" :loading="loading" />
+			<TintedStatCard color="purple" icon="lucide-receipt-text" label="Total accrued (payable)" :value="money(total('payable'))" :loading="loading" />
+			<TintedStatCard icon="lucide-circle-check" label="Total remitted (paid)" :value="money(total('remitted'))" tone="green" :loading="loading" />
+			<TintedStatCard v-if="total('balance') < 0" compact icon="lucide-scale" label="Over-remitted (excess)" :value="`+${money(-total('balance'))}`" tone="amber" :loading="loading" />
+			<TintedStatCard v-else compact icon="lucide-scale" label="Outstanding balance" :value="money(total('balance'))" :tone="total('balance') > 0 ? 'red' : 'green'" :loading="loading" />
+			<TintedStatCard icon="lucide-calendar-clock" label="Deadline status" :value="overallStatus" :tone="STATUS_TONES[overallStatus]" :sub="statusNote" :loading="loading" />
 		</div>
 
 		<TabPanel title="Statutory obligations" icon="lucide-shield" :badge="periodLabel">
@@ -134,7 +134,7 @@
 import { computed, inject, reactive, ref, watch } from "vue"
 import { Button, DatePicker } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
-import StatCard from "@/components/StatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { sortRows, useSort } from "@/data/clientTable"
 import { cycleLabel, cycleMonth } from "@/data/payroll"

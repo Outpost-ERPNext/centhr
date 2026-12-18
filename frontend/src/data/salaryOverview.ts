@@ -45,6 +45,9 @@ interface RowFilter {
 
 export interface Tile extends RowFilter {
 	tone?: Tone
+	/** A colour of its own for a figure that is neither good nor bad. */
+	color?: "purple"
+	icon: string
 }
 
 /** Without a company, every company the user can see. */
@@ -59,12 +62,12 @@ export function exportSalaryOverview(company: string, period: Period, employees:
 
 /** The stat tiles; each one also filters the table. */
 export const TILES: Tile[] = [
-	{ key: "active", label: "Total active", test: (r) => r.status === "Active" },
-	{ key: "submitted", label: "Submitted", tone: "green", test: (r) => r.slip_status === "Submitted" },
-	{ key: "draft", label: "Draft", tone: "amber", test: (r) => r.slip_status === "Draft" },
-	{ key: "pending", label: "Pending", tone: "red", test: (r) => r.status === "Active" && !r.salary_slip },
-	{ key: "joined", label: "Joined this period", tone: "blue", test: (r, p) => inPeriod(r.date_of_joining, p) },
-	{ key: "exited", label: "Exited this period", tone: "gray", test: (r, p) => inPeriod(r.relieving_date, p) },
+	{ key: "active", label: "Total active", color: "purple", icon: "lucide-users", test: (r) => r.status === "Active" },
+	{ key: "submitted", label: "Submitted", tone: "green", icon: "lucide-circle-check", test: (r) => r.slip_status === "Submitted" },
+	{ key: "draft", label: "Draft", tone: "amber", icon: "lucide-file-pen", test: (r) => r.slip_status === "Draft" },
+	{ key: "pending", label: "Pending", tone: "red", icon: "lucide-clock", test: (r) => r.status === "Active" && !r.salary_slip },
+	{ key: "joined", label: "Joined this period", tone: "blue", icon: "lucide-user-plus", test: (r, p) => inPeriod(r.date_of_joining, p) },
+	{ key: "exited", label: "Exited this period", tone: "gray", icon: "lucide-user-minus", test: (r, p) => inPeriod(r.relieving_date, p) },
 ]
 
 /** The structure chips above the table. */

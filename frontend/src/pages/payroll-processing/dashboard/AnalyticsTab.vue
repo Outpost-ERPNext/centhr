@@ -18,10 +18,10 @@
 		<SalaryBreakdownView v-if="view === 'breakdown'" :scope="scope" class="pb-4" />
 
 		<div v-else-if="SLIP_VIEWS.includes(view)" class="grid grid-cols-2 gap-2 lg:grid-cols-4">
-			<StatCard compact label="Gross pay cost" :value="money(data?.totals?.gross_pay || 0)" :loading="loading" />
-			<StatCard compact label="Total deductions" :value="money(data?.totals?.total_deduction || 0)" tone="amber" :loading="loading" />
-			<StatCard compact label="Net payable" :value="money(data?.totals?.net_pay || 0)" tone="green" :loading="loading" />
-			<StatCard compact label="Slips analysed" :value="formatNumber(data?.totals?.slips || 0)" tone="blue" :loading="loading" />
+			<TintedStatCard color="teal" icon="lucide-wallet" label="Gross pay cost" :value="money(data?.totals?.gross_pay || 0)" :loading="loading" />
+			<TintedStatCard icon="lucide-receipt" label="Total deductions" :value="money(data?.totals?.total_deduction || 0)" tone="amber" :loading="loading" />
+			<TintedStatCard icon="lucide-banknote" label="Net payable" :value="money(data?.totals?.net_pay || 0)" tone="green" :loading="loading" />
+			<TintedStatCard icon="lucide-file-text" label="Slips analysed" :value="formatNumber(data?.totals?.slips || 0)" tone="blue" :loading="loading" />
 		</div>
 
 		<template v-if="view === 'journal' && data?.summary">
@@ -114,7 +114,7 @@ import { computed, ref, watch } from "vue"
 import { Button } from "frappe-ui"
 import DataTable, { type Column } from "@/components/DataTable.vue"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
-import StatCard from "@/components/StatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import SalarySlipQuickView from "../SalarySlipQuickView.vue"
 import EmployeeCell from "./EmployeeCell.vue"

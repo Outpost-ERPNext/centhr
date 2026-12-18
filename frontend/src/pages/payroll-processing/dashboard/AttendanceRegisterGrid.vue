@@ -1,7 +1,7 @@
 <template>
 	<div class="flex flex-col gap-3">
 		<div class="grid grid-cols-2 gap-2 px-5 sm:grid-cols-4 xl:grid-cols-8">
-			<StatCard v-for="kpi in kpis" :key="kpi.label" compact :label="kpi.label" :value="kpi.value" :tone="kpi.tone" :loading="loading" />
+			<TintedStatCard v-for="kpi in kpis" :key="kpi.label" compact :label="kpi.label" :value="kpi.value" :tone="kpi.tone" :color="kpi.color" :icon="kpi.icon" :loading="loading" />
 		</div>
 
 		<div v-if="loading && !rows.length" class="py-16 text-center text-sm text-ch-ink-3">Loading…</div>
@@ -66,7 +66,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue"
-import StatCard from "@/components/StatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
 import EmployeeCell from "./EmployeeCell.vue"
 import type { AttendanceRegister, RegisterDay } from "@/data/payrollDashboard"
 import { formatNumber } from "@/utils/format"
@@ -109,15 +109,15 @@ const TOTALS: { key: keyof Row["totals"]; label: string; title: string }[] = [
 ]
 
 const sum = (key: keyof Row["totals"]) => props.rows.reduce((total, row) => total + (Number(row.totals[key]) || 0), 0)
-const kpis = computed<{ label: string; value: string; tone?: Tone }[]>(() => [
-	{ label: "Headcount", value: formatNumber(props.rows.length) },
-	{ label: "Average attendance", value: props.rows.length ? `${formatNumber(sum("percent") / props.rows.length, 1)}%` : "—", tone: "green" },
-	{ label: "Present", value: formatNumber(sum("present") + sum("work_from_home")), tone: "green" },
-	{ label: "Absent", value: formatNumber(sum("absent")), tone: "red" },
-	{ label: "Half day", value: formatNumber(sum("half_day")), tone: "amber" },
-	{ label: "Leave", value: formatNumber(sum("paid_leave") + sum("unpaid_leave")), tone: "blue" },
-	{ label: "Unmarked", value: formatNumber(sum("unmarked")), tone: "amber" },
-	{ label: "Off", value: formatNumber(sum("holidays")) },
+const kpis = computed<{ label: string; value: string; tone?: Tone; icon: string; color?: "purple" }[]>(() => [
+	{ label: "Headcount", value: formatNumber(props.rows.length), color: "purple", icon: "lucide-users" },
+	{ label: "Average attendance", value: props.rows.length ? `${formatNumber(sum("percent") / props.rows.length, 1)}%` : "—", tone: "green", icon: "lucide-percent" },
+	{ label: "Present", value: formatNumber(sum("present") + sum("work_from_home")), tone: "green", icon: "lucide-calendar-check" },
+	{ label: "Absent", value: formatNumber(sum("absent")), tone: "red", icon: "lucide-calendar-x" },
+	{ label: "Half day", value: formatNumber(sum("half_day")), tone: "amber", icon: "lucide-clock-4" },
+	{ label: "Leave", value: formatNumber(sum("paid_leave") + sum("unpaid_leave")), tone: "blue", icon: "lucide-plane" },
+	{ label: "Unmarked", value: formatNumber(sum("unmarked")), tone: "amber", icon: "lucide-circle-help" },
+	{ label: "Off", value: formatNumber(sum("holidays")), tone: "gray", icon: "lucide-sun" },
 ])
 
 function title(day: RegisterDay) {

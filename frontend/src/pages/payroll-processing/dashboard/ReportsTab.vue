@@ -1,7 +1,7 @@
 <template>
 	<div class="flex flex-col gap-3 px-5 py-3">
 		<div class="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-			<StatCard compact
+			<TintedStatCard
 				v-for="card in cards"
 				:key="card.key"
 				clickable
@@ -9,6 +9,7 @@
 				:label="card.label"
 				:value="`${card.count}`"
 				:tone="card.tone"
+				:icon="(card as { icon?: string }).icon || 'lucide-file-chart-column'"
 				:loading="loading"
 				@click="category = card.key"
 			/>
@@ -86,7 +87,7 @@
 import { computed, ref, watch } from "vue"
 import { Button } from "frappe-ui"
 import SegmentedTabs from "@/components/SegmentedTabs.vue"
-import StatCard from "@/components/StatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
 import { getReports, useTabData, type Scope } from "@/data/payrollDashboard"
 import type { Tone } from "@/utils/status"
 import { readStorage, writeStorage } from "@/utils/storage"
@@ -115,9 +116,9 @@ const categories = computed(() => {
 	return [...labels].map(([key, label]) => ({ key, label })).sort((a, b) => rank(a.key) - rank(b.key))
 })
 const cards = computed(() => [
-	{ key: "all", label: "All reports", count: reports.value.length, tone: undefined },
+	{ key: "all", label: "All reports", count: reports.value.length, tone: undefined, icon: "lucide-library" },
 	...categories.value.map((c) => ({ key: c.key, label: c.label, count: reports.value.filter((r) => keyOf(r) === c.key).length, tone: TONES[c.key] })),
-	...(favourites.value.length ? [{ key: FAVOURITES, label: FAVOURITES, count: favourites.value.length, tone: "amber" as Tone }] : []),
+	...(favourites.value.length ? [{ key: FAVOURITES, label: FAVOURITES, count: favourites.value.length, tone: "amber" as Tone, icon: "lucide-star" }] : []),
 ])
 // Starred reports the user may still open
 const pinned = computed(() => reports.value.filter((r) => favourites.value.includes(r.name)))
