@@ -3,15 +3,12 @@
 	     to leave the table room to scroll on its own -->
 	<div class="min-h-0 flex-1 overflow-y-auto">
 		<div class="flex flex-col gap-3 px-5 pt-3">
-			<div class="flex flex-wrap items-center gap-2">
-				<!-- The Payroll Dashboard sets company and cycle in its own header -->
-				<template v-if="!hideScope">
-					<div class="w-56">
-						<FilterLink v-model="state.company" doctype="Company" placeholder="All companies" />
-					</div>
-					<PayrollCycleNav show-rule :company="state.company" :from="state.from" :to="state.to" @update:from="state.from = $event" @update:to="state.to = $event" />
-				</template>
-				<Button class="ml-auto" icon-left="lucide-file-spreadsheet" label="Export to Excel" :loading="exporting" :disabled="!filtered.length" @click="exportRows" />
+			<!-- The Payroll Dashboard sets company and cycle in its own header -->
+			<div v-if="!hideScope" class="flex flex-wrap items-center gap-2">
+				<div class="w-56">
+					<FilterLink v-model="state.company" doctype="Company" placeholder="All companies" />
+				</div>
+				<PayrollCycleNav show-rule :company="state.company" :from="state.from" :to="state.to" @update:from="state.from = $event" @update:to="state.to = $event" />
 			</div>
 			<slot name="toolbar" />
 			<PayrollAuditPanel v-if="audit" :rows="rows" :period="state" :loading="loading" />
@@ -21,6 +18,7 @@
 			<div class="flex flex-wrap items-center gap-2">
 				<SegmentedTabs v-model="state.view" :tabs="STRUCTURE_VIEWS.map((v) => ({ label: v.label, value: v.key, count: viewCounts[v.key] }))" />
 				<SegmentedTabs v-model="state.layout" class="ml-auto" :tabs="LAYOUTS" />
+				<Button icon-left="lucide-file-spreadsheet" label="Export to Excel" :loading="exporting" :disabled="!filtered.length" @click="exportRows" />
 			</div>
 		</div>
 
