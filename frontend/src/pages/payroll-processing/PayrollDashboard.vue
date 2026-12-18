@@ -14,7 +14,7 @@
 
 	<!-- One scroll area: every tab has cards and filters above its table -->
 	<div v-if="!ready" class="flex flex-1 justify-center py-12"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
-	<div v-else class="min-h-0 flex-1 overflow-y-auto">
+	<div v-else class="palette-scope min-h-0 flex-1 overflow-y-auto">
 		<div class="flex flex-wrap items-center gap-2 px-5 pt-3">
 			<div class="w-56">
 				<FilterLink v-model="state.company" doctype="Company" placeholder="All companies" />

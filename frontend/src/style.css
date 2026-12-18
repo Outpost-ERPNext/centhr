@@ -107,3 +107,33 @@ body {
 	--pms-slate: #b0bec5;
 	--pms-wash: rgba(120, 144, 156, 0.14);
 }
+
+/* The Payroll Dashboard in the same palette: its good, warning, problem and info colours
+   become shades of it, the strongest for what needs action. Dialogs open outside it and keep
+   the app's colours. */
+.palette-scope {
+	--ch-green-bg: rgba(176, 190, 197, 0.2);
+	--ch-green-ink: #455a64;
+	--ch-green-dot: #78909c;
+	--ch-blue-bg: rgba(120, 144, 156, 0.14);
+	--ch-blue-ink: #455a64;
+	--ch-blue-dot: #78909c;
+	--ch-amber-bg: rgba(176, 190, 197, 0.5);
+	--ch-amber-ink: #455a64;
+	--ch-amber-dot: #455a64;
+	--ch-red-bg: rgba(0, 0, 0, 0.08);
+	--ch-red-ink: #000000;
+	--ch-red-dot: #000000;
+}
+[data-theme="dark"] .palette-scope {
+	--ch-green-bg: rgba(120, 144, 156, 0.16);
+	--ch-green-ink: #b0bec5;
+	--ch-blue-bg: rgba(120, 144, 156, 0.16);
+	--ch-blue-ink: #b0bec5;
+	--ch-amber-bg: rgba(120, 144, 156, 0.34);
+	--ch-amber-ink: #cfd8dc;
+	--ch-amber-dot: #b0bec5;
+	--ch-red-bg: rgba(255, 255, 255, 0.12);
+	--ch-red-ink: #ffffff;
+	--ch-red-dot: #ffffff;
+}
