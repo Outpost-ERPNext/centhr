@@ -1,8 +1,11 @@
 <template>
 	<!-- shrink-0: in the page's scrolling column, a panel that clips its content may otherwise be squeezed to nothing -->
-	<section class="mx-5 mb-6 shrink-0 overflow-hidden rounded-[10px] border border-ch-line bg-ch-surface">
-		<header class="flex flex-wrap items-center gap-2 border-b border-ch-line px-3 py-2">
-			<h3 v-if="title" class="mr-auto text-[13.5px] font-semibold text-ch-ink">{{ title }}</h3>
+	<section class="mx-5 mb-6 shrink-0 overflow-hidden rounded-[16px] border border-ch-line bg-ch-surface shadow-[0_1px_3px_rgba(16,24,40,0.05)]">
+		<header class="flex flex-wrap items-center gap-3 border-b border-ch-line px-4 py-3">
+			<div v-if="title" class="mr-auto">
+				<h3 class="text-[15px] font-bold text-ch-ink">{{ title }}</h3>
+				<p class="text-[12.5px] text-ch-ink-3">{{ total }} {{ total === 1 ? "employee" : "employees" }}</p>
+			</div>
 			<div class="relative w-full max-w-[280px]">
 				<span class="lucide-search pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ch-ink-3" />
 				<input
@@ -10,7 +13,7 @@
 					type="search"
 					:placeholder="searchPlaceholder"
 					:aria-label="searchPlaceholder"
-					class="h-7 w-full rounded-[7px] border border-ch-line bg-ch-surface pl-8 pr-2 text-[13px] text-ch-ink placeholder:text-ch-ink-4 focus:ring-2 focus:ring-[var(--ch-line-2)]"
+					class="h-8 w-full rounded-full border-0 bg-ch-subtle pl-8 pr-3 text-[13px] text-ch-ink placeholder:text-ch-ink-4 focus:ring-2 focus:ring-[var(--ch-line-2)]"
 				/>
 			</div>
 		</header>
@@ -70,18 +73,24 @@ const state = computed(() => {
 }
 .score-table :deep(th) {
 	background: var(--ch-subtle);
-	color: var(--ch-ink-2);
+	color: var(--ch-ink-3);
+	font-size: 11.5px;
 	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
 	text-align: left;
-	padding: 5px 10px;
+	padding: 9px 12px;
 	border-bottom: 1px solid var(--ch-line);
 	white-space: nowrap;
 }
 .score-table :deep(td) {
-	padding: 5px 10px;
+	padding: 9px 12px;
 	border-bottom: 1px solid var(--ch-line);
 	vertical-align: middle;
 	color: var(--ch-ink);
+}
+.score-table :deep(tbody tr) {
+	transition: background-color 120ms;
 }
 .score-table :deep(tbody tr:hover) {
 	background: var(--ch-hover);

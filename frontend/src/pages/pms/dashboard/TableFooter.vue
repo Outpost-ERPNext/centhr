@@ -41,11 +41,11 @@ const last = computed(() => Math.min(props.total, page.value * pageSize.value))
 
 <style scoped>
 .dash-page {
-	min-width: 28px;
-	height: 28px;
-	padding: 0 6px;
-	border-radius: 6px;
-	border: 1px solid var(--ch-line);
+	min-width: 30px;
+	height: 30px;
+	padding: 0 8px;
+	border-radius: 999px;
+	border: 1px solid transparent;
 	background: var(--ch-surface);
 	color: var(--ch-ink-2);
 	font-size: 12.5px;
@@ -54,9 +54,12 @@ const last = computed(() => Math.min(props.total, page.value * pageSize.value))
 	opacity: 0.45;
 	cursor: not-allowed;
 }
+.dash-page:not(:disabled):not(.dash-page-active):hover {
+	background: var(--ch-subtle);
+}
 .dash-page-active {
 	background: #2563eb;
-	border-color: #2563eb;
 	color: #fff;
+	font-weight: 600;
 }
 </style>

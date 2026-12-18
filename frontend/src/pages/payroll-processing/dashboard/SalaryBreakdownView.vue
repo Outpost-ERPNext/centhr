@@ -1,21 +1,21 @@
 <template>
 	<div class="flex flex-col gap-3">
-		<div class="flex flex-wrap gap-2">
+		<div class="grid grid-cols-2 gap-2 lg:grid-cols-5">
 			<TintedStatCard v-for="card in cards" :key="card.label" v-bind="card" :loading="loading" />
 		</div>
 
-		<!-- The filters, each under its label, with the table actions at the end -->
-		<div class="flex flex-wrap items-end gap-3 rounded-5 border border-ch-line bg-ch-surface px-4 py-3 text-[13px]">
+		<!-- The filters, each under its label, with the table actions at the end of the same line -->
+		<div class="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-5 border border-ch-line bg-ch-surface px-4 py-3 text-[13px]">
 			<div>
 				<span :class="LABEL">Date range</span>
-				<div class="flex items-center gap-1.5">
-					<div class="w-32"><DatePicker v-model="range.from" :format="pickerDateFormat()" size="sm" placeholder="From" aria-label="Breakdown from" /></div>
-					<span class="text-ch-ink-3">to</span>
-					<div class="w-32"><DatePicker v-model="range.to" :format="pickerDateFormat()" size="sm" placeholder="To" aria-label="Breakdown to" /></div>
-					<Button size="sm" label="Reset" :disabled="!custom" tooltip="Back to the dates of the cycle" @click="reset" />
+				<div class="flex items-center gap-1">
+					<div class="w-[118px]"><DatePicker v-model="range.from" :format="pickerDateFormat()" size="sm" placeholder="From" aria-label="Breakdown from" /></div>
+					<span class="px-0.5 text-ch-ink-3">to</span>
+					<div class="w-[118px]"><DatePicker v-model="range.to" :format="pickerDateFormat()" size="sm" placeholder="To" aria-label="Breakdown to" /></div>
+					<Button size="sm" icon="lucide-rotate-ccw" aria-label="Back to the cycle's dates" tooltip="Back to the dates of the cycle" :disabled="!custom" @click="reset" />
 				</div>
 			</div>
-			<label class="block w-[200px]">
+			<label class="block w-[190px]">
 				<span :class="LABEL">Group by</span>
 				<select
 					v-model="grouping"
@@ -24,11 +24,11 @@
 					<option v-for="option in GROUPINGS" :key="option.value" :value="option.value">{{ option.label }}</option>
 				</select>
 			</label>
-			<div class="w-48">
+			<div class="w-44">
 				<span :class="LABEL">Department</span>
 				<LinkField v-model="department" doctype="Department" placeholder="All departments" :filters="scope.company ? { company: scope.company } : undefined" />
 			</div>
-			<label class="block w-52">
+			<label class="block min-w-[150px] max-w-[220px] flex-1">
 				<span :class="LABEL">Employee</span>
 				<span class="relative block">
 					<span class="lucide-search pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ch-ink-3" />
@@ -41,10 +41,13 @@
 				</span>
 			</label>
 			<div class="ml-auto flex items-center gap-2">
-				<template v-if="grouping === 'dept_employee'">
-					<Button size="sm" label="Expand all" @click="expandAll" />
-					<Button size="sm" label="Collapse all" @click="collapsed = new Set(groups.map((g) => g.department))" />
-				</template>
+				<Button
+					v-if="grouping === 'dept_employee'"
+					size="sm"
+					:icon-left="allOpen ? 'lucide-chevrons-down-up' : 'lucide-chevrons-up-down'"
+					:label="allOpen ? 'Collapse all' : 'Expand all'"
+					@click="allOpen ? (collapsed = new Set(groups.map((g) => g.department))) : expandAll()"
+				/>
 				<Button size="sm" variant="solid" icon-left="lucide-file-spreadsheet" label="Export Excel" :disabled="!hasRows" :loading="exporting" @click="exportSheet" />
 			</div>
 		</div>
@@ -224,6 +227,7 @@ const department = ref<string | null>(null)
 const search = ref("")
 const collapsed = ref(new Set<string>())
 const expandAll = () => (collapsed.value = new Set())
+const allOpen = computed(() => collapsed.value.size === 0)
 
 const data = ref<SalaryBreakdown | null>(null)
 const loading = ref(false)

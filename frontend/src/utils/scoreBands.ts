@@ -67,3 +67,11 @@ export function remarkPill(remark: string | null | undefined, score: number | nu
 }
 
 export const percent = (score: number | null | undefined) => (missing(score) ? "—" : `${score.toFixed(2)}%`)
+
+/** The colour of a band's score ring, by the band's label: the colours of the distribution. */
+export function ringColors(label: string): string[] {
+	if (label === "Excellent") return ["#16a34a"]
+	if (label === "Good") return ["#2563eb"]
+	if (label === "Average") return ["#f59e0b"]
+	return ["#ef4444"]
+}

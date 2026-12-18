@@ -12,22 +12,26 @@
 			Monitor employee performance across KPIs with overall scoring. {{ periodNote }}
 		</p>
 
-		<div class="mb-2 flex shrink-0 flex-wrap gap-2 px-5">
-			<ScoreStatCard v-for="card in cards" :key="card.title" v-bind="card" :loading="loading" />
+		<div class="mb-3 grid shrink-0 grid-cols-2 gap-2 px-5 lg:grid-cols-5">
+			<TintedStatCard v-for="card in cards" :key="card.label" v-bind="card" :loading="loading" />
 		</div>
 
-		<div class="mb-2 flex shrink-0 flex-wrap items-stretch gap-2 px-5">
-			<section class="min-w-0 flex-[3_1_480px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
-				<header class="mb-1 flex items-center justify-between">
-					<h3 class="text-[14px] font-semibold text-ch-ink">Overall Score Trend</h3>
-					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-[6px] border border-ch-line bg-ch-surface px-1.5 py-[3px] text-[12.5px] text-ch-ink">
-						<option v-for="months in TREND_CHOICES" :key="months" :value="months">Last {{ months }} Months</option>
+		<div class="mb-3 flex shrink-0 flex-wrap items-stretch gap-3 px-5">
+			<section :class="CHART_CARD" class="flex-[3_1_480px]">
+				<header class="mb-2 flex items-start justify-between gap-2">
+					<div>
+						<h3 class="text-[15px] font-bold text-ch-ink">Overall score trend</h3>
+						<p class="text-[12.5px] text-ch-ink-3">Average overall score, month by month</p>
+					</div>
+					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-full border-0 bg-ch-subtle py-1 pl-3 pr-7 text-[12.5px] font-medium text-ch-ink">
+						<option v-for="months in TREND_CHOICES" :key="months" :value="months">Last {{ months }} months</option>
 					</select>
 				</header>
 				<TrendChart :points="trendPoints" label="Avg Overall Score" />
 			</section>
-			<section class="min-w-0 flex-[2_1_340px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
-				<h3 class="mb-2 text-[13.5px] font-semibold text-ch-ink">Performance Distribution</h3>
+			<section :class="CHART_CARD" class="flex-[2_1_360px]">
+				<h3 class="text-[15px] font-bold text-ch-ink">Performance distribution</h3>
+				<p class="mb-3 text-[12.5px] text-ch-ink-3">Employees with an overall score, by band</p>
 				<DonutChart :slices="slices" />
 			</section>
 		</div>
@@ -36,8 +40,9 @@
 			v-model:search="table.search"
 			v-model:page="table.page"
 			v-model:page-size="table.pageSize"
+			title="Employee scores"
 			search-placeholder="Search by employee name or code..."
-			:columns="10"
+			:columns="8"
 			:total="table.filtered.length"
 			:page-count="table.pageCount"
 			:pages="table.pages"
@@ -45,7 +50,7 @@
 			:error="error"
 		>
 			<template #head>
-				<th>SL. No</th>
+				<th class="w-12">#</th>
 				<SortHeader v-for="column in SORTABLE" :key="column.key" :active="table.sortKey === column.key" :order="table.sortOrder" @sort="table.toggleSort(column.key)">
 					{{ column.label }}
 				</SortHeader>
@@ -53,36 +58,36 @@
 				<th>Actions</th>
 			</template>
 
-			<tr v-for="row in table.pageRows" :key="row.employee">
-				<td class="tabular-nums">{{ row.sl_no }}</td>
-				<td>{{ row.employee }}</td>
-				<td>{{ row.employee_name }}</td>
-				<td>{{ row.department || "—" }}</td>
-				<td>{{ row.designation || "—" }}</td>
-				<td class="min-w-[110px]">
-					<template v-if="row.kpi_score !== null">
-						<div class="mb-1 text-[12.5px] tabular-nums" :style="{ color: overallBand(row.kpi_score).color }">{{ percent(row.kpi_score) }}</div>
-						<div class="h-1.5 w-full overflow-hidden rounded-[6px] bg-[#eef0f2]">
-							<div class="h-full rounded-[6px]" :style="{ width: `${Math.min(100, row.kpi_score)}%`, background: overallBand(row.kpi_score).color }" />
+			<tr v-for="row in table.pageRows" :key="row.employee" class="cursor-pointer" @click="details = row">
+				<td class="tabular-nums text-ch-ink-3">{{ row.sl_no }}</td>
+				<td>
+					<div class="flex items-center gap-3">
+						<PersonAvatar :name="row.employee_name" :size="34" />
+						<div class="min-w-0">
+							<div class="truncate font-semibold text-ch-ink">{{ row.employee_name }}</div>
+							<div class="text-[12px] text-ch-ink-3">{{ row.employee }}</div>
 						</div>
-					</template>
-					<template v-else>—</template>
+					</div>
 				</td>
-				<td>
-					<div class="tabular-nums">{{ percent(row.review_score) }}</div>
-					<!-- The score counts the reviews that are in; it says so while some are still missing -->
-					<div v-if="row.reviews_done < row.reviews_total" class="text-[11.5px] text-ch-amber-ink">{{ row.reviews_done }} of {{ row.reviews_total }} reviews</div>
+				<td class="max-w-[240px]">
+					<div class="truncate text-ch-ink">{{ row.designation || "—" }}</div>
+					<div class="truncate text-[12px] text-ch-ink-3">{{ row.department || "—" }}</div>
 				</td>
-				<td>
-					<span v-if="row.overall_score !== null" class="score-pill tabular-nums" :style="overallBand(row.overall_score).pill">{{ percent(row.overall_score) }}</span>
-					<template v-else>—</template>
+				<td v-for="score in rowScores(row)" :key="score.key">
+					<span v-if="score.value === null" class="text-ch-ink-4">—</span>
+					<div v-else class="flex items-center gap-2">
+						<ScoreRing :value="score.value" :size="score.main ? 46 : 40" :thickness="score.main ? 5 : 4" :colors="ringColors(overallBand(score.value).label)">
+							<span class="font-bold tabular-nums text-ch-ink" :class="score.main ? 'text-[12.5px]' : 'text-[11.5px]'">{{ Math.round(score.value) }}</span>
+						</ScoreRing>
+						<span v-if="score.note" class="text-[11.5px] leading-4 text-ch-amber-ink">{{ score.note }}</span>
+					</div>
 				</td>
 				<td>
 					<span v-if="row.overall_remark" class="score-pill" :style="remarkPill(row.overall_remark, row.overall_score)">{{ row.overall_remark }}</span>
-					<template v-else>—</template>
+					<span v-else class="text-ch-ink-4">—</span>
 				</td>
 				<td class="whitespace-nowrap">
-					<div class="flex items-center gap-1">
+					<div class="flex items-center gap-1" @click.stop>
 						<Button size="sm" icon="lucide-eye" aria-label="Employee score details" tooltip="Employee score details" @click="details = row" />
 						<Dropdown :options="moreOptions(row)" align="end">
 							<Button size="sm" icon="lucide-ellipsis-vertical" :aria-label="`More about ${row.employee_name}`" />
@@ -93,14 +98,12 @@
 		</ScoreTablePanel>
 	</div>
 
-	<Dialog :open="!!details" title="Employee Score Details" @update:open="(value: boolean) => !value && (details = null)">
-		<table v-if="details" class="w-full border-collapse text-[13px]">
-			<tr v-for="item in detailItems" :key="item.label">
-				<th class="w-2/5 border border-ch-line bg-ch-subtle px-3 py-2 text-left font-medium text-ch-ink-2">{{ item.label }}</th>
-				<td class="border border-ch-line px-3 py-2 text-ch-ink">{{ item.value || "—" }}</td>
-			</tr>
-		</table>
-	</Dialog>
+	<ScoreDetailsDialog
+		:row="details"
+		@close="details = null"
+		@employee="(row) => router.push(routeFor('Employee', row.employee)!)"
+		@kpi-results="(row) => openKpiResults(row)"
+	/>
 
 	<ExportDialog v-model:open="exportOpen" :download="(fileType) => exportOverallScores(filters!, fileType)" />
 </template>
@@ -108,31 +111,33 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue"
 import { useRouter } from "vue-router"
-import { Button, Dialog, Dropdown } from "frappe-ui"
+import { Button, Dropdown } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
 import { useClientTable } from "@/data/clientTable"
 import { exportOverallScores, getDefaultFilters, getOverallScoreRows, getOverallTrend, type DashboardFilters as Filters, type OverallScoreRow } from "@/data/pms"
 import { routeFor } from "@/utils/routes"
-import { OVERALL_DISTRIBUTION, overallBand, percent, remarkPill } from "@/utils/scoreBands"
+import { OVERALL_DISTRIBUTION, overallBand, percent, remarkPill, ringColors } from "@/utils/scoreBands"
 import DashboardFilters from "../dashboard/DashboardFilters.vue"
 import DonutChart from "../dashboard/DonutChart.vue"
 import ExportDialog from "../dashboard/ExportDialog.vue"
-import ScoreStatCard from "../dashboard/ScoreStatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
+import PersonAvatar from "../dashboard/PersonAvatar.vue"
+import ScoreRing from "../dashboard/ScoreRing.vue"
 import ScoreTablePanel from "../dashboard/ScoreTablePanel.vue"
 import SortHeader from "../dashboard/SortHeader.vue"
 import TrendChart from "../dashboard/TrendChart.vue"
+import ScoreDetailsDialog from "./ScoreDetailsDialog.vue"
 
 const RELOAD_DELAY_MS = 300
 const TREND_CHOICES = [3, 6, 12]
 const SORTABLE = [
-	{ key: "employee", label: "Employee Code" },
-	{ key: "employee_name", label: "Employee Name" },
-	{ key: "department", label: "Department" },
-	{ key: "designation", label: "Designation" },
-	{ key: "kpi_score", label: "KPI Score" },
-	{ key: "review_score", label: "360 Score" },
-	{ key: "overall_score", label: "Overall Score" },
+	{ key: "employee_name", label: "Employee" },
+	{ key: "designation", label: "Role" },
+	{ key: "kpi_score", label: "KPI" },
+	{ key: "review_score", label: "360" },
+	{ key: "overall_score", label: "Overall" },
 ]
+const CHART_CARD = "min-w-0 rounded-[16px] border border-ch-line bg-ch-surface p-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]"
 
 const router = useRouter()
 // Null until the month the dashboard opens on is known
@@ -206,56 +211,51 @@ const periodNote = computed(() => {
 		: `KPI score of ${filters.value.month}; 360 score of its quarter.`
 })
 
-/** Mean of the scores that exist, with how many of the employees have one. */
+/** Mean of the scores that exist, and how many employees have one. */
 function average(key: "kpi_score" | "review_score" | "overall_score") {
 	const scores = rows.value.map((row) => row[key]).filter((score): score is number => score !== null)
-	return {
-		value: scores.length ? percent(scores.reduce((sum, score) => sum + score, 0) / scores.length) : "—",
-		sub: `${scores.length} of ${rows.value.length} submitted`,
-	}
+	return { value: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null, count: scores.length }
 }
 const topPerformer = computed(() => rows.value.reduce<OverallScoreRow | null>((best, row) => (row.overall_score !== null && (!best || row.overall_score > best.overall_score!) ? row : best), null))
 
 const cards = computed(() => {
+	const total = rows.value.length
+	const sub = (count: number) => `${count} of ${total} submitted`
+	const shown = (value: number | null) => (value === null ? "—" : percent(value))
+	const [kpi, review, overall] = [average("kpi_score"), average("review_score"), average("overall_score")]
 	const top = topPerformer.value
 	return [
-		{ title: "Total Employees", value: String(rows.value.length), sub: "Active Employees", icon: "lucide-users", tint: "#eaf2ff", accent: "#2563eb" },
-		{ title: "Average KPI Score", ...average("kpi_score"), icon: "lucide-trending-up", tint: "#e9f9ef", accent: "#16a34a" },
-		{ title: "Average 360 Score", ...average("review_score"), icon: "lucide-star", tint: "#fef6e0", accent: "#f59e0b" },
-		{ title: "Average Overall Score", ...average("overall_score"), icon: "lucide-trophy", tint: "#f2edfd", accent: "#7c3aed" },
+		{ label: "Total employees", value: String(total), sub: "Active employees", color: "blue" as const, icon: "lucide-users" },
+		{ label: "Average KPI score", value: shown(kpi.value), sub: sub(kpi.count), tone: "green" as const, icon: "lucide-trending-up" },
+		{ label: "Average 360 score", value: shown(review.value), sub: sub(review.count), tone: "amber" as const, icon: "lucide-star" },
+		{ label: "Average overall score", value: shown(overall.value), sub: sub(overall.count), color: "purple" as const, icon: "lucide-trophy" },
 		{
-			title: "Top Performer",
+			label: "Top performer",
 			value: top?.employee_name || "—",
-			sub: top ? `${top.employee} · ${percent(top.overall_score)} Overall Score` : "No data",
+			sub: top ? `${top.employee} · ${percent(top.overall_score)} overall` : "No data",
+			tone: "red" as const,
 			icon: "lucide-award",
-			tint: "#fdecec",
-			accent: "#dc2626",
 		},
 	]
 })
 
-const detailItems = computed(() => {
-	const row = details.value!
+/** The three scores of a row; the 360 says so while reviews are missing. */
+function rowScores(row: OverallScoreRow) {
 	return [
-		{ label: "Employee Code", value: row.employee },
-		{ label: "Employee Name", value: row.employee_name },
-		{ label: "Department", value: row.department },
-		{ label: "Designation", value: row.designation },
-		{ label: "KPI Score", value: percent(row.kpi_score) },
-		{ label: "360 Score", value: percent(row.review_score) },
-		{ label: "Overall Score", value: percent(row.overall_score) },
-		{ label: "Overall Remark", value: row.overall_remark },
+		{ key: "kpi", value: row.kpi_score, note: "" },
+		{ key: "review", value: row.review_score, note: row.reviews_done < row.reviews_total ? `${row.reviews_done}/${row.reviews_total} reviews` : "" },
+		{ key: "overall", value: row.overall_score, note: "", main: true },
 	]
-})
+}
+
+function openKpiResults(row: OverallScoreRow) {
+	router.push({ name: "KpiResultList", query: { q: row.employee, fiscal_year: filters.value!.fiscalYear } })
+}
 
 function moreOptions(row: OverallScoreRow) {
 	return [
 		{ label: "View Employee", icon: "lucide-user", onClick: () => router.push(routeFor("Employee", row.employee)!) },
-		{
-			label: "View KPI Results",
-			icon: "lucide-chart-column",
-			onClick: () => router.push({ name: "KpiResultList", query: { q: row.employee, fiscal_year: filters.value!.fiscalYear } }),
-		},
+		{ label: "View KPI Results", icon: "lucide-chart-column", onClick: () => openKpiResults(row) },
 	]
 }
 </script>
@@ -263,7 +263,7 @@ function moreOptions(row: OverallScoreRow) {
 <style scoped>
 .score-pill {
 	display: inline-block;
-	padding: 1px 8px;
+	padding: 2px 10px;
 	border-radius: 999px;
 	font-size: 12px;
 	font-weight: 600;

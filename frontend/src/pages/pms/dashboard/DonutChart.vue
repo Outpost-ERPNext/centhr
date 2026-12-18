@@ -1,9 +1,9 @@
 <template>
-	<div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+	<div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
 		<div class="relative flex shrink-0 justify-center">
 			<svg :width="SIZE" :height="SIZE" :viewBox="`0 0 ${SIZE} ${SIZE}`" role="img" :aria-label="`${total} in total`">
 				<!-- The ring is always there, so an empty month still reads as a chart -->
-				<circle :cx="CENTER" :cy="CENTER" :r="RADIUS" fill="none" stroke="#eef0f2" :stroke-width="THICKNESS" />
+				<circle :cx="CENTER" :cy="CENTER" :r="RADIUS" fill="none" stroke="var(--ch-subtle)" :stroke-width="THICKNESS" />
 				<circle
 					v-for="arc in arcs"
 					:key="arc.label"
@@ -13,7 +13,7 @@
 					fill="none"
 					:stroke="arc.color"
 					:stroke-width="THICKNESS"
-					:stroke-dasharray="`${arc.length} ${CIRCUMFERENCE - arc.length}`"
+					:stroke-dasharray="`${Math.max(0, arc.length - GAP)} ${CIRCUMFERENCE - Math.max(0, arc.length - GAP)}`"
 					:stroke-dashoffset="-arc.start"
 					:transform="`rotate(-90 ${CENTER} ${CENTER})`"
 				>
@@ -21,15 +21,21 @@
 				</circle>
 			</svg>
 			<div class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-				<div class="text-[17px] font-bold leading-tight text-ch-ink">{{ total }}</div>
-				<div class="text-[11px] text-ch-ink-3">Total</div>
+				<div class="text-[28px] font-extrabold leading-none tracking-[-0.02em] text-ch-ink tabular-nums">{{ total }}</div>
+				<div class="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ch-ink-3">Scored</div>
 			</div>
 		</div>
-		<div class="flex min-w-[190px] flex-1 flex-col gap-1">
-			<div v-for="slice in slices" :key="slice.label" class="flex items-center text-[12px] text-ch-ink-2">
-				<span class="mr-2 size-[9px] shrink-0 rounded-full" :style="{ background: slice.color }" />
-				<span class="flex-1">{{ slice.label }}</span>
-				<span class="ml-1.5 font-semibold tabular-nums">{{ slice.count }} ({{ share(slice.count) }}%)</span>
+		<div class="flex min-w-[210px] flex-1 flex-col gap-2.5">
+			<div v-for="slice in slices" :key="slice.label" class="text-[12.5px]">
+				<div class="flex items-center">
+					<span class="mr-2 size-2.5 shrink-0 rounded-[3px]" :style="{ background: slice.color }" />
+					<span class="flex-1 text-ch-ink-2">{{ slice.label }}</span>
+					<span class="font-bold tabular-nums text-ch-ink">{{ slice.count }}</span>
+					<span class="ml-1.5 w-12 text-right tabular-nums text-ch-ink-3">{{ share(slice.count) }}%</span>
+				</div>
+				<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-ch-subtle">
+					<div class="h-full rounded-full transition-[width] duration-700" :style="{ width: `${share(slice.count)}%`, background: slice.color }" />
+				</div>
 			</div>
 		</div>
 	</div>
@@ -38,13 +44,15 @@
 <script setup lang="ts">
 import { computed } from "vue"
 
-const SIZE = 112
+const SIZE = 150
 const CENTER = SIZE / 2
-const THICKNESS = 16
+const THICKNESS = 18
 const RADIUS = (SIZE - THICKNESS) / 2 - 2
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
+// A sliver of space between the slices
+const GAP = 3
 
-/** Counts as a ring, with the total in its middle and, beside it, a legend that gives each count and share. */
+/** Counts as a ring, with the total in its middle and, beside it, each count with its share as a bar. */
 const props = defineProps<{ slices: { label: string; count: number; color: string }[] }>()
 
 const total = computed(() => props.slices.reduce((sum, slice) => sum + slice.count, 0))
@@ -56,7 +64,7 @@ const arcs = computed(() => {
 		.filter((slice) => slice.count > 0)
 		.map((slice) => {
 			const length = (slice.count / total.value) * CIRCUMFERENCE
-			const arc = { ...slice, start, length }
+			const arc = { ...slice, start, length: total.value === slice.count ? length + GAP : length }
 			start += length
 			return arc
 		})

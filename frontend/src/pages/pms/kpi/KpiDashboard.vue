@@ -8,22 +8,26 @@
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 		<DashboardFilters v-if="filters && filtersShown" v-model="filters" />
-		<div class="mb-2 flex shrink-0 flex-wrap gap-2 px-5" :class="{ 'pt-2.5': !filtersShown }">
-			<ScoreStatCard v-for="card in cards" :key="card.title" v-bind="card" trend :loading="loading" />
+		<div class="mb-3 grid shrink-0 grid-cols-2 gap-2 px-5 lg:grid-cols-5" :class="{ 'mt-2.5': !filtersShown }">
+			<TintedStatCard v-for="card in cards" :key="card.label" v-bind="card" :loading="loading" />
 		</div>
 
-		<div class="mb-2 flex shrink-0 flex-wrap items-stretch gap-2 px-5">
-			<section class="min-w-0 flex-[3_1_480px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
-				<header class="mb-1 flex items-center justify-between">
-					<h3 class="text-[13px] font-semibold text-ch-ink">KPI Score Trend</h3>
-					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-[6px] border border-ch-line bg-ch-surface px-1.5 py-[3px] text-[12.5px] text-ch-ink">
-						<option v-for="months in TREND_CHOICES" :key="months" :value="months">Last {{ months }} Months</option>
+		<div class="mb-3 flex shrink-0 flex-wrap items-stretch gap-3 px-5">
+			<section :class="CHART_CARD" class="flex-[3_1_480px]">
+				<header class="mb-2 flex items-start justify-between gap-2">
+					<div>
+						<h3 class="text-[15px] font-bold text-ch-ink">KPI score trend</h3>
+						<p class="text-[12.5px] text-ch-ink-3">Average score of the submitted KPIs, month by month</p>
+					</div>
+					<select v-model.number="trendMonths" aria-label="Trend length" class="rounded-full border-0 bg-ch-subtle py-1 pl-3 pr-7 text-[12.5px] font-medium text-ch-ink">
+						<option v-for="months in TREND_CHOICES" :key="months" :value="months">Last {{ months }} months</option>
 					</select>
 				</header>
 				<TrendChart :points="trendPoints" label="Avg KPI Score" />
 			</section>
-			<section class="min-w-0 flex-[2_1_340px] rounded-[10px] border border-ch-line bg-ch-surface px-3 py-2">
-				<h3 class="mb-1 text-[13px] font-semibold text-ch-ink">Performance Distribution</h3>
+			<section :class="CHART_CARD" class="flex-[2_1_360px]">
+				<h3 class="text-[15px] font-bold text-ch-ink">Performance distribution</h3>
+				<p class="mb-3 text-[12.5px] text-ch-ink-3">Submitted KPIs by rating</p>
 				<DonutChart :slices="slices" />
 			</section>
 		</div>
@@ -53,36 +57,30 @@
 
 			<tr v-for="row in table.pageRows" :key="row.employee">
 				<td>
-					<div class="flex items-center gap-2.5">
-						<span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#dbeafe] text-[10.5px] font-bold text-[#1d4ed8]">{{ initials(row.employee_name) }}</span>
+					<div class="flex items-center gap-3">
+						<PersonAvatar :name="row.employee_name" :size="34" />
 						<div class="min-w-0">
-							<span class="font-semibold text-ch-ink">{{ row.employee_name }}</span>
-							<span class="ml-1.5 text-[12px] text-ch-ink-3">{{ row.employee }}</span>
+							<div class="truncate font-semibold text-ch-ink">{{ row.employee_name }}</div>
+							<div class="text-[12px] text-ch-ink-3">{{ row.employee }}</div>
 						</div>
 					</div>
 				</td>
-				<td>{{ row.designation || "—" }}</td>
+				<td class="text-ch-ink-2">{{ row.designation || "—" }}</td>
 				<td>
-					<template v-if="row.kpi_submitted">
-						<span class="score-pill" :style="SUBMITTED_PILL">Submitted</span>
-						<span class="ml-1.5 text-[11.5px] text-ch-ink-3">{{ formatDateShort(row.kpi_modified) }}</span>
-					</template>
-					<span v-else class="score-pill" :style="PENDING_PILL">Pending</span>
+					<span class="score-pill" :style="row.kpi_submitted ? SUBMITTED_PILL : PENDING_PILL">
+						<span class="size-1.5 rounded-full bg-current" aria-hidden="true" />{{ row.kpi_submitted ? "Submitted" : "Pending" }}
+					</span>
+					<div v-if="row.kpi_submitted" class="mt-0.5 text-[11.5px] text-ch-ink-3">{{ formatDateShort(row.kpi_modified) }}</div>
 				</td>
-				<td class="min-w-[110px]">
-					<template v-if="row.overall_score !== null">
-						<div class="flex items-center gap-2">
-							<span class="w-11 text-right font-bold tabular-nums text-ch-ink">{{ row.overall_score.toFixed(2) }}</span>
-							<div class="h-1.5 min-w-[50px] flex-1 overflow-hidden rounded-[6px] bg-[#eef0f2]">
-								<div class="h-full rounded-[6px]" :style="{ width: `${Math.min(100, row.overall_score)}%`, background: kpiBand(row.overall_score).color }" />
-							</div>
-						</div>
-					</template>
-					<template v-else>—</template>
+				<td>
+					<ScoreRing v-if="row.overall_score !== null" :value="row.overall_score" :size="42" :colors="ringColors(kpiBand(row.overall_score).label)">
+						<span class="text-[11.5px] font-bold tabular-nums text-ch-ink">{{ Math.round(row.overall_score) }}</span>
+					</ScoreRing>
+					<span v-else class="text-ch-ink-4">—</span>
 				</td>
 				<td>
 					<span v-if="row.overall_score !== null" class="score-pill" :style="kpiBand(row.overall_score).pill">{{ kpiBand(row.overall_score).label }}</span>
-					<template v-else>—</template>
+					<span v-else class="text-ch-ink-4">—</span>
 				</td>
 				<td>{{ row.remark || "—" }}</td>
 				<td class="whitespace-nowrap">
@@ -107,19 +105,22 @@ import { Button, Dropdown } from "frappe-ui"
 import PageHeader from "@/components/layout/PageHeader.vue"
 import { useClientTable } from "@/data/clientTable"
 import { exportKpiOverview, getDefaultFilters, getKpiOverview, type DashboardFilters as Filters, type KpiOverview, type KpiRow } from "@/data/pms"
-import { formatDateShort, initials } from "@/utils/format"
+import { formatDateShort } from "@/utils/format"
 import { routeFor } from "@/utils/routes"
-import { KPI_DISTRIBUTION, kpiBand } from "@/utils/scoreBands"
+import { KPI_DISTRIBUTION, kpiBand, ringColors } from "@/utils/scoreBands"
 import DashboardFilters from "../dashboard/DashboardFilters.vue"
 import DonutChart from "../dashboard/DonutChart.vue"
 import ExportDialog from "../dashboard/ExportDialog.vue"
-import ScoreStatCard from "../dashboard/ScoreStatCard.vue"
+import TintedStatCard from "@/components/TintedStatCard.vue"
+import PersonAvatar from "../dashboard/PersonAvatar.vue"
+import ScoreRing from "../dashboard/ScoreRing.vue"
 import ScoreTablePanel from "../dashboard/ScoreTablePanel.vue"
 import SortHeader from "../dashboard/SortHeader.vue"
 import TrendChart from "../dashboard/TrendChart.vue"
 
 const RELOAD_DELAY_MS = 300
 const TREND_CHOICES = [3, 6, 12]
+const CHART_CARD = "min-w-0 rounded-[16px] border border-ch-line bg-ch-surface p-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]"
 const SUBMITTED_PILL = { background: "#e8f9ee", color: "#15803d" }
 const PENDING_PILL = { background: "#fef3e0", color: "#b45309" }
 const SORTABLE = [
@@ -174,47 +175,31 @@ const trendPoints = computed(() => trend.value.map((month) => ({ label: month.la
 const slices = computed(() => KPI_DISTRIBUTION.map((band) => ({ label: band.label, color: band.color, count: overview.value?.distribution[band.key] || 0 })))
 const topPerformer = computed(() => rows.value.reduce<KpiRow | null>((best, row) => (row.overall_score !== null && (!best || row.overall_score > best.overall_score!) ? row : best), null))
 
+const summary = computed(() => overview.value?.summary)
 const cards = computed(() => {
-	const summary = overview.value?.summary
-	const total = summary?.total_employees || 0
-	const share = (count: number) => `${(total ? (count / total) * 100 : 0).toFixed(2)}% of total`
+	const total = summary.value?.total_employees || 0
+	const done = summary.value?.kpi_submitted || 0
+	const pending = summary.value?.pending_reviews || 0
+	const share = (count: number) => `${(total ? (count / total) * 100 : 0).toFixed(1)}% of employees`
+	const average = summary.value?.avg_score
 	const top = topPerformer.value
 	return [
-		{ title: "Total Employees", value: String(total), sub: "All active employees", icon: "lucide-users", tint: "#eaf2ff", accent: "#2563eb" },
+		{ label: "Total employees", value: String(total), sub: "All active employees", color: "blue" as const, icon: "lucide-users" },
+		{ label: "KPI submitted", value: String(done), sub: share(done), tone: "green" as const, icon: "lucide-circle-check" },
+		{ label: "Pending reviews", value: String(pending), sub: share(pending), tone: "amber" as const, icon: "lucide-clock" },
 		{
-			title: "KPI Submitted",
-			value: String(summary?.kpi_submitted || 0),
-			sub: share(summary?.kpi_submitted || 0),
-			icon: "lucide-circle-check",
-			tint: "#e9f9ef",
-			accent: "#16a34a",
-			series: trend.value.map((month) => month.submitted_count),
-		},
-		{
-			title: "Pending Reviews",
-			value: String(summary?.pending_reviews || 0),
-			sub: share(summary?.pending_reviews || 0),
-			icon: "lucide-clock",
-			tint: "#fef6e0",
-			accent: "#f59e0b",
-			series: trend.value.map((month) => Math.max(0, total - month.submitted_count)),
-		},
-		{
-			title: "Average KPI Score",
-			value: summary?.avg_score === null || summary?.avg_score === undefined ? "—" : summary.avg_score.toFixed(2),
-			...againstLastMonth(summary?.avg_score_delta),
+			label: "Average KPI score",
+			value: average === null || average === undefined ? "—" : average.toFixed(2),
+			sub: againstLastMonth(summary.value?.avg_score_delta).sub,
+			color: "purple" as const,
 			icon: "lucide-star",
-			tint: "#f2edfd",
-			accent: "#7c3aed",
-			series: trend.value.map((month) => month.avg_score),
 		},
 		{
-			title: "Top Performer",
+			label: "Top performer",
 			value: top?.employee_name || "—",
-			sub: top ? `${top.employee} · ${top.overall_score!.toFixed(2)} KPI Score` : "No data",
+			sub: top ? `${top.employee} · ${top.overall_score!.toFixed(2)} KPI score` : "No data",
+			tone: "red" as const,
 			icon: "lucide-trophy",
-			tint: "#fdecec",
-			accent: "#dc2626",
 		},
 	]
 })
@@ -239,10 +224,12 @@ function action(row: KpiRow): { icon: string; label: string; route: RouteLocatio
 
 <style scoped>
 .score-pill {
-	display: inline-block;
-	padding: 1px 8px;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 10px;
 	border-radius: 999px;
-	font-size: 11.5px;
+	font-size: 12px;
 	font-weight: 600;
 }
 </style>
