@@ -20,26 +20,60 @@
 			<span v-else :class="kind.asked ? 'text-ch-amber-ink' : 'text-ch-ink-3'">{{ kind.asked ? "Pending" : "Not asked" }}</span>
 		</td>
 		<td class="px-2 py-1.5 text-right tabular-nums" :class="given < person.reviews.length ? 'text-ch-amber-ink' : 'text-ch-green-ink'">{{ given }} of {{ person.reviews.length }}</td>
-		<td class="py-1.5 pl-2 pr-4 text-right font-semibold tabular-nums text-ch-ink">{{ person.score === null ? "—" : `${formatNumber(person.score, 2)}%` }}</td>
+		<td class="py-1.5 pl-2 pr-3 text-right">
+			<!-- The score, then an arrow that opens the reviews it is made from -->
+			<span class="inline-flex items-center gap-1">
+				<span v-if="person.score !== null" class="font-semibold tabular-nums text-ch-ink">{{ formatNumber(person.score, 2) }}%</span>
+				<button type="button" class="flex size-6 items-center justify-center rounded-3 text-ch-ink-3 hover:bg-ch-hover hover:text-ch-ink" :aria-expanded="open" :aria-label="`360 score of ${person.name}`" :title="open ? 'Hide the reviews' : 'Show the reviews'" @click.stop="emit('toggle')">
+					<span class="lucide-chevron-down size-4 transition-transform" :class="{ 'rotate-180': open }" />
+				</button>
+			</span>
+		</td>
 	</tr>
 	<tr v-if="open" class="bg-ch-subtle">
 		<td />
-		<td colspan="7" class="pb-2 pl-2 pr-4">
-			<table class="w-full text-[12.5px]">
-				<tbody>
-					<tr v-for="row in person.reviews" :key="row.name" class="border-t border-ch-line">
-						<td class="w-[22%] py-1 pr-2 text-ch-ink">{{ row.reviewer_name }}</td>
-						<td class="w-[12%] py-1 pr-2 text-ch-ink-2">{{ row.relationship_type === "Peers" ? "Peer" : row.relationship_type }}</td>
-						<td class="w-[12%] py-1 pr-2"><StatusBadge pill :tone="done(row) ? 'green' : 'amber'" :status="done(row) ? 'Submitted' : 'Pending'" /></td>
-						<td class="whitespace-nowrap py-1 pr-2"><RatingStars v-if="done(row)" readonly :model-value="row.average_rating ?? 0" :size="14" /></td>
-						<td class="py-1 pr-2 text-right tabular-nums text-ch-ink">{{ done(row) ? `${formatNumber(row.rating_score ?? 0)}%` : "" }}</td>
-						<td class="py-1 pr-2 text-right">
-							<RouterLink :to="formRoute(row)" class="whitespace-nowrap text-[12px] text-ch-blue-ink underline underline-offset-2" title="Open the form">{{ row.name }}</RouterLink>
-						</td>
-						<td class="w-[90px] py-1 text-right"><Button size="sm" icon-left="lucide-eye" label="View" @click="emit('view', row)" /></td>
-					</tr>
-				</tbody>
-			</table>
+		<td colspan="7" class="pb-3 pl-2 pr-4 pt-1">
+			<!-- The reviews of this employee, in a card of their own with their own headings -->
+			<div class="overflow-hidden rounded-4 border border-ch-line bg-ch-surface">
+				<table class="w-full table-fixed text-left text-[12.5px]">
+					<colgroup>
+						<col class="w-[22%]" />
+						<col class="w-[13%]" />
+						<col class="w-[13%]" />
+						<col class="w-[15%]" />
+						<col class="w-[9%]" />
+						<col />
+						<col class="w-[84px]" />
+					</colgroup>
+					<thead class="bg-ch-subtle text-[11.5px] uppercase tracking-wide text-ch-ink-3">
+						<tr>
+							<th class="px-3 py-1.5 font-medium">Reviewer</th>
+							<th class="px-2 py-1.5 font-medium">Relationship</th>
+							<th class="px-2 py-1.5 font-medium">Status</th>
+							<th class="px-2 py-1.5 font-medium">Rating</th>
+							<th class="px-2 py-1.5 text-right font-medium">Score</th>
+							<th class="px-2 py-1.5 font-medium">Form</th>
+							<th class="px-3 py-1.5"><span class="sr-only">Quick view</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr v-for="row in person.reviews" :key="row.name" class="border-t border-ch-line">
+							<td class="truncate px-3 py-1.5 font-medium text-ch-ink" :title="row.reviewer_name">{{ row.reviewer_name }}</td>
+							<td class="truncate px-2 py-1.5 text-ch-ink-2">{{ row.relationship_type === "Peers" ? "Peer" : row.relationship_type }}</td>
+							<td class="px-2 py-1.5"><StatusBadge pill :tone="done(row) ? 'green' : 'amber'" :status="done(row) ? 'Submitted' : 'Pending'" /></td>
+							<td class="whitespace-nowrap px-2 py-1.5">
+								<RatingStars v-if="done(row)" readonly :model-value="row.average_rating ?? 0" :size="14" />
+								<span v-else class="text-ch-ink-4">Not rated yet</span>
+							</td>
+							<td class="px-2 py-1.5 text-right tabular-nums text-ch-ink">{{ done(row) ? `${formatNumber(row.rating_score ?? 0)}%` : "" }}</td>
+							<td class="truncate px-2 py-1.5" :title="row.name">
+								<RouterLink :to="formRoute(row)" class="text-[12px] text-ch-blue-ink underline underline-offset-2" title="Open the form">{{ row.name }}</RouterLink>
+							</td>
+							<td class="px-3 py-1 text-right"><Button size="sm" icon-left="lucide-eye" label="View" @click="emit('view', row)" /></td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
 		</td>
 	</tr>
 </template>

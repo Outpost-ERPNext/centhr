@@ -95,7 +95,7 @@
 		empty-icon="lucide-shield-check"
 		:empty-message="check === 'status' ? 'No employees match these filters' : 'No employee fails this check'"
 		mobile-aside="payroll"
-		:min-width="check === 'negative' ? '1240px' : '1110px'"
+		:min-width="minWidth"
 		@row-click="(row) => openEmployee(row.name)"
 		@clear-filters="clear"
 	>
@@ -398,7 +398,8 @@ function cardValue(card: AuditCard) {
 // Each check shows what it is about; every check keeps who, the audit status and the actions
 const plain = (column: Column): Column => ({ ...column, sortable: false })
 const CHECK_COLUMNS: Record<string, Column[]> = {
-	structure_missing: [COLUMNS.salary_structure, COLUMNS.base, COLUMNS.effective_from].map(plain),
+	// Without a structure there is no base or start date to show
+	structure_missing: [COLUMNS.salary_structure].map(plain),
 	structure_inactive: [COLUMNS.salary_structure, COLUMNS.base, COLUMNS.effective_from].map(plain),
 	joiners: [COLUMNS.date_of_joining, COLUMNS.salary_structure, COLUMNS.base].map(plain),
 	leave: [{ key: "leaves", label: "Leave applications", width: "minmax(260px,2.2fr)" }],
@@ -417,6 +418,12 @@ const columns = computed<Column[]>(() => [
 	// Room for one labelled button and two icons
 	{ key: "actions", label: "", width: "212px", align: "right" },
 ])
+// Each check has its own columns, so the table is as wide as their least widths, the gaps and the padding
+const minWidth = computed(() => {
+	const least = (width = "") => Number((width.match(/(\d+)px/) || [])[1] || 80)
+	const widths = columns.value.reduce((sum, column) => sum + least(column.width), 20)
+	return `${widths + columns.value.length * 12 + 24}px`
+})
 
 /** Employee Status lists every check the employee fails; a check's own card says what is wrong with it. */
 function issueChips(row: AuditRow): { label: string; detail?: string; tone: Tone; day?: AttendanceDayKind }[] {
