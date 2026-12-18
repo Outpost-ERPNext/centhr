@@ -12,14 +12,12 @@
 import { computed } from "vue"
 import { initials } from "@/utils/format"
 
-// The tints of the dashboard cards; the initials take the card's accent
+// The shades of the dashboards' palette, each with a text colour that reads on it
 const COLOURS = [
-	{ tint: "#eaf2ff", accent: "#1d4ed8" },
-	{ tint: "#eafaf0", accent: "#15803d" },
-	{ tint: "#fff6e5", accent: "#b45309" },
-	{ tint: "#f3efff", accent: "#6d28d9" },
-	{ tint: "#e8f7f6", accent: "#0f766e" },
-	{ tint: "#fdeeee", accent: "#b91c1c" },
+	{ tint: "var(--pms-wash)", accent: "var(--pms-slate)" },
+	{ tint: "var(--pms-mist)", accent: "var(--pms-ink)" },
+	{ tint: "var(--pms-steel)", accent: "#ffffff" },
+	{ tint: "var(--pms-slate)", accent: "var(--pms-paper)" },
 ]
 
 /** An employee's initials on a tint picked by their name, so a person keeps their colour. */

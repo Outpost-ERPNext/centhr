@@ -3,12 +3,12 @@
 		<svg :width="width" :height="HEIGHT" role="img" :aria-label="`${label} per month`">
 			<defs>
 				<linearGradient :id="`${id}-line`" x1="0" y1="0" x2="1" y2="0">
-					<stop offset="0%" stop-color="#2563eb" />
-					<stop offset="100%" stop-color="#2563eb" />
+					<stop offset="0%" style="stop-color: var(--pms-steel)" />
+					<stop offset="100%" style="stop-color: var(--pms-slate)" />
 				</linearGradient>
 				<linearGradient :id="`${id}-fill`" x1="0" y1="0" x2="0" y2="1">
-					<stop offset="0%" stop-color="#2563eb" stop-opacity="0.22" />
-					<stop offset="100%" stop-color="#2563eb" stop-opacity="0" />
+					<stop offset="0%" style="stop-color: var(--pms-mist); stop-opacity: 0.55" />
+					<stop offset="100%" style="stop-color: var(--pms-mist); stop-opacity: 0" />
 				</linearGradient>
 			</defs>
 			<g v-for="tick in TICKS" :key="tick">
@@ -21,7 +21,7 @@
 			<template v-if="scored.length">
 				<path v-if="scored.length > 1" :d="area" :fill="`url(#${id}-fill)`" />
 				<polyline :points="line" fill="none" :stroke="`url(#${id}-line)`" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-				<circle v-for="point in scored" :key="point.label" :cx="point.x" :cy="point.y!" r="4.5" fill="#2563eb" stroke="var(--ch-surface)" stroke-width="2.5">
+				<circle v-for="point in scored" :key="point.label" :cx="point.x" :cy="point.y!" r="4.5" style="fill: var(--pms-ink)" stroke="var(--ch-surface)" stroke-width="2.5">
 					<title>{{ point.label }}: {{ point.value!.toFixed(2) }}</title>
 				</circle>
 			</template>

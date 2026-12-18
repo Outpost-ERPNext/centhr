@@ -8,9 +8,7 @@
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 		<DashboardFilters v-if="filters && filtersShown" v-model="filters" />
-		<div class="mb-3 grid shrink-0 grid-cols-2 gap-2 px-5 lg:grid-cols-5" :class="{ 'mt-2.5': !filtersShown }">
-			<TintedStatCard v-for="card in cards" :key="card.label" v-bind="card" :loading="loading" />
-		</div>
+		<ScorePulse class="mx-5 mb-3 shrink-0" :class="{ 'mt-2.5': !filtersShown }" v-bind="pulse" :loading="loading" />
 
 		<div class="mb-3 flex shrink-0 flex-wrap items-stretch gap-3 px-5">
 			<section :class="CHART_CARD" class="flex-[3_1_480px]">
@@ -111,8 +109,8 @@ import { KPI_DISTRIBUTION, kpiBand, ringColors } from "@/utils/scoreBands"
 import DashboardFilters from "../dashboard/DashboardFilters.vue"
 import DonutChart from "../dashboard/DonutChart.vue"
 import ExportDialog from "../dashboard/ExportDialog.vue"
-import TintedStatCard from "@/components/TintedStatCard.vue"
 import PersonAvatar from "../dashboard/PersonAvatar.vue"
+import ScorePulse from "../dashboard/ScorePulse.vue"
 import ScoreRing from "../dashboard/ScoreRing.vue"
 import ScoreTablePanel from "../dashboard/ScoreTablePanel.vue"
 import SortHeader from "../dashboard/SortHeader.vue"
@@ -121,8 +119,8 @@ import TrendChart from "../dashboard/TrendChart.vue"
 const RELOAD_DELAY_MS = 300
 const TREND_CHOICES = [3, 6, 12]
 const CHART_CARD = "min-w-0 rounded-[16px] border border-ch-line bg-ch-surface p-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]"
-const SUBMITTED_PILL = { background: "#e8f9ee", color: "#15803d" }
-const PENDING_PILL = { background: "#fef3e0", color: "#b45309" }
+const SUBMITTED_PILL = { background: "var(--pms-slate)", color: "var(--pms-paper)" }
+const PENDING_PILL = { background: "var(--pms-wash)", color: "var(--pms-slate)", boxShadow: "inset 0 0 0 1px var(--pms-mist)" }
 const SORTABLE = [
 	{ key: "employee_name", label: "Employee" },
 	{ key: "designation", label: "Designation" },
@@ -176,32 +174,29 @@ const slices = computed(() => KPI_DISTRIBUTION.map((band) => ({ label: band.labe
 const topPerformer = computed(() => rows.value.reduce<KpiRow | null>((best, row) => (row.overall_score !== null && (!best || row.overall_score > best.overall_score!) ? row : best), null))
 
 const summary = computed(() => overview.value?.summary)
-const cards = computed(() => {
+const pulse = computed(() => {
 	const total = summary.value?.total_employees || 0
 	const done = summary.value?.kpi_submitted || 0
 	const pending = summary.value?.pending_reviews || 0
-	const share = (count: number) => `${(total ? (count / total) * 100 : 0).toFixed(1)}% of employees`
+	const excellent = overview.value?.distribution.excellent || 0
+	const share = (count: number, of: number) => (of ? (count / of) * 100 : 0)
 	const average = summary.value?.avg_score
 	const top = topPerformer.value
-	return [
-		{ label: "Total employees", value: String(total), sub: "All active employees", color: "blue" as const, icon: "lucide-users" },
-		{ label: "KPI submitted", value: String(done), sub: share(done), tone: "green" as const, icon: "lucide-circle-check" },
-		{ label: "Pending reviews", value: String(pending), sub: share(pending), tone: "amber" as const, icon: "lucide-clock" },
-		{
-			label: "Average KPI score",
-			value: average === null || average === undefined ? "—" : average.toFixed(2),
-			sub: againstLastMonth(summary.value?.avg_score_delta).sub,
-			color: "purple" as const,
-			icon: "lucide-star",
+	return {
+		score: {
+			value: average,
+			label: "Average KPI",
+			band: average === null || average === undefined ? "No scores yet" : kpiBand(average).label,
+			note: againstLastMonth(summary.value?.avg_score_delta).sub,
 		},
-		{
-			label: "Top performer",
-			value: top?.employee_name || "—",
-			sub: top ? `${top.employee} · ${top.overall_score!.toFixed(2)} KPI score` : "No data",
-			tone: "red" as const,
-			icon: "lucide-trophy",
-		},
-	]
+		stats: [
+			{ label: "Employees", value: String(total), sub: "All active employees", icon: "lucide-users" },
+			{ label: "KPI submitted", value: String(done), sub: `${share(done, total).toFixed(1)}% of employees`, icon: "lucide-circle-check", progress: share(done, total) },
+			{ label: "Pending reviews", value: String(pending), sub: `${share(pending, total).toFixed(1)}% still to come`, icon: "lucide-clock", progress: share(pending, total) },
+			{ label: "Excellent", value: String(excellent), sub: "Scored 90 or more", icon: "lucide-sparkles", progress: share(excellent, done) },
+		],
+		top: top ? { name: top.employee_name, code: top.employee, score: top.overall_score!.toFixed(1) } : null,
+	}
 })
 
 function againstLastMonth(delta: number | null | undefined): { sub: string; subTone?: "up" | "down" } {

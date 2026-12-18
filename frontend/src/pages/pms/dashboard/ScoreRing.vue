@@ -3,10 +3,10 @@
 		<svg :width="size" :height="size" :viewBox="`0 0 ${size} ${size}`" aria-hidden="true">
 			<defs>
 				<linearGradient :id="gradientId" x1="0" y1="0" x2="1" y2="1">
-					<stop v-for="(color, index) in colors" :key="index" :offset="`${(index / Math.max(1, colors.length - 1)) * 100}%`" :stop-color="color" />
+					<stop v-for="(color, index) in colors" :key="index" :offset="`${(index / Math.max(1, colors.length - 1)) * 100}%`" :style="{ stopColor: color }" />
 				</linearGradient>
 			</defs>
-			<circle :cx="center" :cy="center" :r="radius" fill="none" :stroke="track" :stroke-width="thickness" />
+			<circle :cx="center" :cy="center" :r="radius" fill="none" :style="{ stroke: track }" :stroke-width="thickness" />
 			<circle
 				v-if="value !== null && value !== undefined"
 				:cx="center"
@@ -38,7 +38,7 @@ import { computed } from "vue"
 const props = withDefaults(defineProps<{ value: number | null | undefined; size?: number; thickness?: number; colors?: string[]; track?: string }>(), {
 	size: 40,
 	thickness: 4,
-	colors: () => ["#2563eb"],
+	colors: () => ["var(--pms-slate)"],
 	track: "rgba(148, 163, 184, 0.22)",
 })
 

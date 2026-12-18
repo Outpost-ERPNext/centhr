@@ -1,29 +1,41 @@
 <template>
 	<Dialog bare :open="!!row" size="xl" @update:open="(value: boolean) => !value && $emit('close')">
 		<div v-if="row" class="text-[13px]">
-			<header class="relative bg-[#eaf2ff] px-6 pb-12 pt-6">
-				<button type="button" class="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full text-[#4b5563] hover:bg-white/70" aria-label="Close" @click="$emit('close')">
+			<header class="relative bg-black px-6 pb-12 pt-6 text-white">
+				<button type="button" class="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full text-[#b0bec5] hover:bg-white/10 hover:text-white" aria-label="Close" @click="$emit('close')">
 					<span class="lucide-x size-4" />
 				</button>
 				<div class="relative flex items-center gap-4">
-					<PersonAvatar class="ring-4 ring-white" :name="row.employee_name" :size="64" />
+					<PersonAvatar class="ring-4 ring-[#455a64]" :name="row.employee_name" :size="64" />
 					<div class="min-w-0">
-						<p class="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#2563eb]">Employee score details</p>
-						<h2 class="truncate text-[22px] font-bold leading-7 text-[#111827]">{{ row.employee_name }}</h2>
-						<p class="truncate text-[#4b5563]">{{ [row.designation, row.department].filter(Boolean).join(" · ") || "—" }}</p>
+						<p class="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#b0bec5]">Employee score details</p>
+						<h2 class="truncate text-[22px] font-bold leading-7">{{ row.employee_name }}</h2>
+						<p class="truncate text-[#b0bec5]">{{ [row.designation, row.department].filter(Boolean).join(" · ") || "—" }}</p>
 					</div>
-					<span class="ml-auto hidden shrink-0 rounded-full bg-white px-3 py-1 text-[12px] font-semibold tabular-nums text-[#1d4ed8] sm:inline">{{ row.employee }}</span>
+					<span class="ml-auto hidden shrink-0 rounded-full bg-[#455a64] px-3 py-1 text-[12px] font-semibold tabular-nums text-white sm:inline">{{ row.employee }}</span>
 				</div>
 			</header>
 
 			<!-- The three scores sit over the edge of the band -->
 			<div class="relative -mt-8 grid grid-cols-3 gap-3 px-6">
-				<div v-for="score in scores" :key="score.label" class="flex flex-col items-center rounded-[14px] border border-ch-line bg-ch-surface px-2 pb-3 pt-4 shadow-[0_6px_16px_-10px_rgba(16,24,40,0.25)]">
-					<ScoreRing :value="score.value" :size="score.main ? 92 : 80" :thickness="score.main ? 9 : 7" :colors="score.value === null ? undefined : ringColors(overallBand(score.value).label)">
-						<span class="font-extrabold tabular-nums text-ch-ink" :class="score.main ? 'text-[22px]' : 'text-[18px]'">{{ score.value === null ? "—" : Math.round(score.value) }}</span>
+				<!-- The overall score is the slate card: the one the others add up to -->
+				<div
+					v-for="score in scores"
+					:key="score.label"
+					class="flex flex-col items-center rounded-[14px] px-2 pb-3 pt-4 shadow-[0_6px_16px_-10px_rgba(16,24,40,0.3)]"
+					:class="score.main ? 'bg-[#455a64] text-white' : 'border border-ch-line bg-ch-surface text-ch-ink'"
+				>
+					<ScoreRing
+						:value="score.value"
+						:size="score.main ? 92 : 80"
+						:thickness="score.main ? 9 : 7"
+						:colors="score.main ? ['#ffffff'] : score.value === null ? undefined : ringColors(overallBand(score.value).label)"
+						:track="score.main ? 'rgba(176, 190, 197, 0.35)' : undefined"
+					>
+						<span class="font-extrabold tabular-nums" :class="score.main ? 'text-[22px]' : 'text-[18px]'">{{ score.value === null ? "—" : Math.round(score.value) }}</span>
 					</ScoreRing>
-					<p class="mt-2 text-[12.5px] font-semibold text-ch-ink">{{ score.label }}</p>
-					<p class="text-[11.5px] text-ch-ink-3">{{ score.note }}</p>
+					<p class="mt-2 text-[12.5px] font-semibold">{{ score.label }}</p>
+					<p class="text-[11.5px]" :class="score.main ? 'text-[#d5dee2]' : 'text-ch-ink-3'">{{ score.note }}</p>
 				</div>
 			</div>
 
@@ -39,7 +51,7 @@
 					<dt class="text-ch-ink-3">360 reviews in</dt>
 					<dd class="flex items-center gap-2 font-medium text-ch-ink">
 						<span class="h-1.5 w-24 overflow-hidden rounded-full bg-ch-line">
-							<span class="block h-full rounded-full bg-[#2563eb]" :style="{ width: `${reviewShare}%` }" />
+							<span class="block h-full rounded-full" style="background: var(--pms-slate)" :style="{ width: `${reviewShare}%` }" />
 						</span>
 						{{ row.reviews_done }} of {{ row.reviews_total }}
 					</dd>
@@ -62,7 +74,7 @@ import { overallBand, remarkPill, ringColors } from "@/utils/scoreBands"
 import PersonAvatar from "../dashboard/PersonAvatar.vue"
 import ScoreRing from "../dashboard/ScoreRing.vue"
 
-/** One employee's KPI, 360 and overall scores, as rings under a tinted band with who they are. */
+/** One employee's KPI, 360 and overall scores, as rings under a black band with who they are. */
 const props = defineProps<{ row: OverallScoreRow | null }>()
 defineEmits<{ close: []; employee: [row: OverallScoreRow]; "kpi-results": [row: OverallScoreRow] }>()
 

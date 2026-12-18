@@ -89,3 +89,21 @@ body {
 	font-size: 13px;
 	letter-spacing: normal;
 }
+
+/* The PMS dashboards' palette: black, white and three blue-greys. In the dark theme black
+   and white trade places, and so do the light and dark greys, so the ramp keeps its order. */
+:root {
+	--pms-paper: #ffffff;
+	--pms-ink: #000000;
+	--pms-mist: #b0bec5;
+	--pms-steel: #78909c;
+	--pms-slate: #455a64;
+	--pms-wash: rgba(176, 190, 197, 0.16);
+}
+[data-theme="dark"] {
+	--pms-paper: var(--ch-surface);
+	--pms-ink: #ffffff;
+	--pms-mist: #455a64;
+	--pms-slate: #b0bec5;
+	--pms-wash: rgba(120, 144, 156, 0.14);
+}

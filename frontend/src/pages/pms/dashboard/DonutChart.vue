@@ -11,7 +11,7 @@
 					:cy="CENTER"
 					:r="RADIUS"
 					fill="none"
-					:stroke="arc.color"
+					:style="{ stroke: arc.color }"
 					:stroke-width="THICKNESS"
 					:stroke-dasharray="`${Math.max(0, arc.length - GAP)} ${CIRCUMFERENCE - Math.max(0, arc.length - GAP)}`"
 					:stroke-dashoffset="-arc.start"

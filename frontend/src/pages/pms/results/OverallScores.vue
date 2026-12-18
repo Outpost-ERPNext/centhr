@@ -12,9 +12,7 @@
 			Monitor employee performance across KPIs with overall scoring. {{ periodNote }}
 		</p>
 
-		<div class="mb-3 grid shrink-0 grid-cols-2 gap-2 px-5 lg:grid-cols-5">
-			<TintedStatCard v-for="card in cards" :key="card.label" v-bind="card" :loading="loading" />
-		</div>
+		<ScorePulse class="mx-5 mb-3 shrink-0" v-bind="pulse" :loading="loading" />
 
 		<div class="mb-3 flex shrink-0 flex-wrap items-stretch gap-3 px-5">
 			<section :class="CHART_CARD" class="flex-[3_1_480px]">
@@ -120,8 +118,8 @@ import { OVERALL_DISTRIBUTION, overallBand, percent, remarkPill, ringColors } fr
 import DashboardFilters from "../dashboard/DashboardFilters.vue"
 import DonutChart from "../dashboard/DonutChart.vue"
 import ExportDialog from "../dashboard/ExportDialog.vue"
-import TintedStatCard from "@/components/TintedStatCard.vue"
 import PersonAvatar from "../dashboard/PersonAvatar.vue"
+import ScorePulse from "../dashboard/ScorePulse.vue"
 import ScoreRing from "../dashboard/ScoreRing.vue"
 import ScoreTablePanel from "../dashboard/ScoreTablePanel.vue"
 import SortHeader from "../dashboard/SortHeader.vue"
@@ -218,25 +216,28 @@ function average(key: "kpi_score" | "review_score" | "overall_score") {
 }
 const topPerformer = computed(() => rows.value.reduce<OverallScoreRow | null>((best, row) => (row.overall_score !== null && (!best || row.overall_score > best.overall_score!) ? row : best), null))
 
-const cards = computed(() => {
+const pulse = computed(() => {
 	const total = rows.value.length
-	const sub = (count: number) => `${count} of ${total} submitted`
-	const shown = (value: number | null) => (value === null ? "—" : percent(value))
+	const sub = (count: number) => `${count} of ${total} employees`
+	const shown = (value: number | null) => (value === null ? "—" : value.toFixed(1))
+	const share = (count: number) => (total ? (count / total) * 100 : 0)
 	const [kpi, review, overall] = [average("kpi_score"), average("review_score"), average("overall_score")]
 	const top = topPerformer.value
-	return [
-		{ label: "Total employees", value: String(total), sub: "Active employees", color: "blue" as const, icon: "lucide-users" },
-		{ label: "Average KPI score", value: shown(kpi.value), sub: sub(kpi.count), tone: "green" as const, icon: "lucide-trending-up" },
-		{ label: "Average 360 score", value: shown(review.value), sub: sub(review.count), tone: "amber" as const, icon: "lucide-star" },
-		{ label: "Average overall score", value: shown(overall.value), sub: sub(overall.count), color: "purple" as const, icon: "lucide-trophy" },
-		{
-			label: "Top performer",
-			value: top?.employee_name || "—",
-			sub: top ? `${top.employee} · ${percent(top.overall_score)} overall` : "No data",
-			tone: "red" as const,
-			icon: "lucide-award",
+	return {
+		score: {
+			value: overall.value,
+			label: "Average overall",
+			band: overall.value === null ? "No scores yet" : overallBand(overall.value).label,
+			note: `Across ${overall.count} scored employees`,
 		},
-	]
+		stats: [
+			{ label: "Employees", value: String(total), sub: "Active employees", icon: "lucide-users" },
+			{ label: "Average KPI", value: shown(kpi.value), sub: sub(kpi.count), icon: "lucide-trending-up", progress: share(kpi.count) },
+			{ label: "Average 360", value: shown(review.value), sub: sub(review.count), icon: "lucide-star", progress: share(review.count) },
+			{ label: "Scored", value: String(overall.count), sub: "With an overall score", icon: "lucide-circle-check", progress: share(overall.count) },
+		],
+		top: top ? { name: top.employee_name, code: top.employee, score: percent(top.overall_score) } : null,
+	}
 })
 
 /** The three scores of a row; the 360 says so while reviews are missing. */
