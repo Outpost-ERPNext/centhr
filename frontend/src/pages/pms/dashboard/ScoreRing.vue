@@ -38,7 +38,7 @@ import { computed } from "vue"
 const props = withDefaults(defineProps<{ value: number | null | undefined; size?: number; thickness?: number; colors?: string[]; track?: string }>(), {
 	size: 40,
 	thickness: 4,
-	colors: () => ["var(--pms-slate)"],
+	colors: () => ["var(--dash-accent)"],
 	track: "rgba(148, 163, 184, 0.22)",
 })
 

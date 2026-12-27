@@ -119,8 +119,8 @@ import TrendChart from "../dashboard/TrendChart.vue"
 const RELOAD_DELAY_MS = 300
 const TREND_CHOICES = [3, 6, 12]
 const CHART_CARD = "min-w-0 rounded-[16px] border border-ch-line bg-ch-surface p-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]"
-const SUBMITTED_PILL = { background: "var(--pms-slate)", color: "var(--pms-paper)" }
-const PENDING_PILL = { background: "var(--pms-wash)", color: "var(--pms-slate)", boxShadow: "inset 0 0 0 1px var(--pms-mist)" }
+const SUBMITTED_PILL = { background: "var(--band-excellent-tint)", color: "var(--band-excellent-ink)" }
+const PENDING_PILL = { background: "var(--band-average-tint)", color: "var(--band-average-ink)" }
 const SORTABLE = [
 	{ key: "employee_name", label: "Employee" },
 	{ key: "designation", label: "Designation" },

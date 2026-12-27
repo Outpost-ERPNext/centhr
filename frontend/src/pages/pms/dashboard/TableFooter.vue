@@ -58,7 +58,7 @@ const last = computed(() => Math.min(props.total, page.value * pageSize.value))
 	background: var(--ch-subtle);
 }
 .dash-page-active {
-	background: var(--pms-ink);
+	background: var(--dash-accent);
 	color: #fff;
 	font-weight: 600;
 }
