@@ -12,13 +12,11 @@
 import { computed } from "vue"
 import { initials } from "@/utils/format"
 
-// The tints of the dashboards' palette, each with the ink that reads on it
+// Shades of the dashboards' colour, each with the ink that reads on it
 const COLOURS = [
-	{ tint: "var(--band-good-tint)", accent: "var(--band-good-ink)" },
 	{ tint: "var(--band-excellent-tint)", accent: "var(--band-excellent-ink)" },
-	{ tint: "var(--band-average-tint)", accent: "var(--band-average-ink)" },
-	{ tint: "var(--band-poor-tint)", accent: "var(--band-poor-ink)" },
-	{ tint: "var(--dash-tint)", accent: "var(--dash-ink)" },
+	{ tint: "var(--band-good-tint)", accent: "var(--band-good-ink)" },
+	{ tint: "var(--dash-tint-2)", accent: "var(--dash-ink)" },
 ]
 
 /** An employee's initials on a tint picked by their name, so a person keeps their colour. */

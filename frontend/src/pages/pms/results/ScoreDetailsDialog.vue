@@ -18,7 +18,7 @@
 
 			<!-- The three scores sit over the edge of the band -->
 			<div class="relative -mt-8 grid grid-cols-3 gap-3 px-6">
-				<!-- The overall score is the indigo card: the one the others add up to -->
+				<!-- The overall score is the deepest card: the one the others add up to -->
 				<div
 					v-for="score in scores"
 					:key="score.label"
@@ -74,7 +74,7 @@ import { overallBand, remarkPill, ringColors } from "@/utils/scoreBands"
 import PersonAvatar from "../dashboard/PersonAvatar.vue"
 import ScoreRing from "../dashboard/ScoreRing.vue"
 
-/** One employee's KPI, 360 and overall scores, as rings under an indigo band with who they are. */
+/** One employee's KPI, 360 and overall scores, as rings under a tinted band with who they are. */
 const props = defineProps<{ row: OverallScoreRow | null }>()
 defineEmits<{ close: []; employee: [row: OverallScoreRow]; "kpi-results": [row: OverallScoreRow] }>()
 

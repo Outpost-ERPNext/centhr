@@ -56,16 +56,19 @@ const props = defineProps<{
 defineEmits<{ click: [] }>()
 
 type Color = Tone | "purple" | "teal" | "slate"
-// The colours of the PMS dashboard cards; hex so the card reads the same in the dark theme
+// One colour for the dashboards, #9c99b8 (style.css); only a problem breaks out, in a soft rose.
+// Hex, so the card reads the same in the dark theme.
+const PRIMARY = { tint: "#f4f3f8", accent: "#9c99b8" }
+const PROBLEM = { tint: "#fbeff2", accent: "#d68fa3" }
 const PALETTE: Record<Color, { tint: string; accent: string; icon: string }> = {
-	blue: { tint: "#eaf2ff", accent: "#2563eb", icon: "lucide-info" },
-	green: { tint: "#eafaf0", accent: "#16a34a", icon: "lucide-circle-check" },
-	amber: { tint: "#fff6e5", accent: "#ea8a0c", icon: "lucide-clock" },
-	red: { tint: "#fdeeee", accent: "#dc2626", icon: "lucide-circle-alert" },
-	gray: { tint: "#f2f4f7", accent: "#6b7280", icon: "lucide-circle-minus" },
-	purple: { tint: "#f3efff", accent: "#7c3aed", icon: "lucide-sparkles" },
-	teal: { tint: "#e8f7f6", accent: "#0d9488", icon: "lucide-wallet" },
-	slate: { tint: "#eef2f7", accent: "#475569", icon: "lucide-hash" },
+	blue: { ...PRIMARY, icon: "lucide-info" },
+	green: { ...PRIMARY, icon: "lucide-circle-check" },
+	amber: { ...PRIMARY, icon: "lucide-clock" },
+	red: { ...PROBLEM, icon: "lucide-circle-alert" },
+	gray: { ...PRIMARY, icon: "lucide-circle-minus" },
+	purple: { ...PRIMARY, icon: "lucide-sparkles" },
+	teal: { ...PRIMARY, icon: "lucide-wallet" },
+	slate: { ...PRIMARY, icon: "lucide-hash" },
 }
 const palette = computed(() => PALETTE[props.color || props.tone || "slate"])
 </script>

@@ -90,37 +90,40 @@ body {
 	letter-spacing: normal;
 }
 
-/* The PMS dashboards' palette: a light indigo base with one colour per score band.
-   Each band has a solid colour for rings and bars, a tint for pills and a darker ink for text on the tint. */
+/* The dashboards' palette: one colour, #9c99b8, in shades. Better scores take deeper shades;
+   only a poor score breaks out, in a soft rose, so it still stands out. Each band has a solid
+   colour for rings and bars, a tint for pills and an ink for text on the tint. */
 :root {
-	--dash-accent: #6366f1;
-	--dash-accent-2: #8b5cf6;
-	--dash-tint: #eef2ff;
-	--dash-tint-2: #f5f3ff;
-	--dash-ink: #3730a3;
-	--band-excellent: #10b981;
-	--band-excellent-tint: #e6f8f0;
-	--band-excellent-ink: #047857;
-	--band-good: #3b82f6;
-	--band-good-tint: #e8f1ff;
-	--band-good-ink: #1d4ed8;
-	--band-average: #f59e0b;
-	--band-average-tint: #fff3dc;
-	--band-average-ink: #b45309;
-	--band-poor: #f43f5e;
-	--band-poor-tint: #ffe8ec;
-	--band-poor-ink: #be123c;
+	--dash-accent: #9c99b8;
+	--dash-accent-2: #6e6a96;
+	--dash-tint: #f4f3f8;
+	--dash-tint-2: #ebe9f3;
+	--dash-ink: #4f4b72;
+	--band-excellent: #5f5b8a;
+	--band-excellent-tint: #e7e5f1;
+	--band-excellent-ink: #3f3b66;
+	--band-good: #9c99b8;
+	--band-good-tint: #efeef6;
+	--band-good-ink: #57537a;
+	--band-average: #c9c7dc;
+	--band-average-tint: #f6f5fa;
+	--band-average-ink: #6b6790;
+	--band-poor: #d68fa3;
+	--band-poor-tint: #fbeff2;
+	--band-poor-ink: #a3445f;
 }
 [data-theme="dark"] {
-	--dash-tint: rgba(99, 102, 241, 0.16);
-	--dash-tint-2: rgba(139, 92, 246, 0.12);
-	--dash-ink: #c7d2fe;
-	--band-excellent-tint: rgba(16, 185, 129, 0.16);
-	--band-excellent-ink: #6ee7b7;
-	--band-good-tint: rgba(59, 130, 246, 0.16);
-	--band-good-ink: #93c5fd;
-	--band-average-tint: rgba(245, 158, 11, 0.16);
-	--band-average-ink: #fcd34d;
-	--band-poor-tint: rgba(244, 63, 94, 0.16);
-	--band-poor-ink: #fda4af;
+	--dash-tint: rgba(156, 153, 184, 0.14);
+	--dash-tint-2: rgba(156, 153, 184, 0.2);
+	--dash-ink: #d4d2e6;
+	--band-excellent: #b9b6d6;
+	--band-excellent-tint: rgba(185, 182, 214, 0.2);
+	--band-excellent-ink: #e2e0f0;
+	--band-good-tint: rgba(156, 153, 184, 0.16);
+	--band-good-ink: #c9c7dc;
+	--band-average: #6e6a96;
+	--band-average-tint: rgba(110, 106, 150, 0.2);
+	--band-average-ink: #b5b2cf;
+	--band-poor-tint: rgba(214, 143, 163, 0.16);
+	--band-poor-ink: #f0b8c6;
 }

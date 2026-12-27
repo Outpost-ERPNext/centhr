@@ -1,11 +1,11 @@
 <template>
-	<!-- One strip: the average on indigo, a colour for each count, the top performer on gold -->
+	<!-- One strip in the dashboards' colour: the average, the counts, the top performer -->
 	<section
 		class="grid overflow-hidden rounded-[18px] border border-ch-line bg-ch-surface shadow-[0_1px_3px_rgba(16,24,40,0.05)] lg:grid-cols-[minmax(250px,1.1fr)_minmax(0,3fr)_minmax(220px,1.1fr)]"
 		:class="{ 'opacity-60': loading }"
 	>
 		<div class="flex items-center gap-4 px-5 py-4" style="background: linear-gradient(135deg, var(--dash-tint), var(--dash-tint-2))">
-			<ScoreRing :value="score.value" :size="84" :thickness="8" :colors="['var(--dash-accent)', 'var(--dash-accent-2)']" track="rgba(99, 102, 241, 0.14)">
+			<ScoreRing :value="score.value" :size="84" :thickness="8" :colors="['var(--dash-accent)', 'var(--dash-accent-2)']" track="rgba(156, 153, 184, 0.22)">
 				<span class="text-[22px] font-bold leading-none tabular-nums" style="color: var(--dash-ink)">{{ shownScore }}</span>
 			</ScoreRing>
 			<div class="min-w-0">
@@ -33,11 +33,11 @@
 			</div>
 		</dl>
 
-		<div class="flex items-center gap-3 px-5 py-4" style="background: linear-gradient(135deg, var(--band-average-tint), var(--band-poor-tint))">
+		<div class="flex items-center gap-3 px-5 py-4" style="background: linear-gradient(135deg, var(--dash-tint-2), var(--dash-tint))">
 			<template v-if="top">
-				<PersonAvatar class="ring-[3px] ring-[#f59e0b]" :name="top.name" :size="48" />
+				<PersonAvatar class="ring-[3px] ring-[#9c99b8]" :name="top.name" :size="48" />
 				<div class="min-w-0">
-					<p class="flex items-center gap-1 text-[11.5px] font-semibold uppercase tracking-[0.12em]" style="color: var(--band-average-ink)">
+					<p class="flex items-center gap-1 text-[11.5px] font-semibold uppercase tracking-[0.12em]" style="color: var(--dash-ink)">
 						<span class="lucide-trophy size-3.5" aria-hidden="true" />Top performer
 					</p>
 					<p class="truncate text-[15px] font-semibold leading-5 text-ch-ink" :title="top.name">{{ top.name }}</p>
@@ -65,9 +65,7 @@ const props = defineProps<{
 
 const shownScore = computed(() => (props.score.value === null || props.score.value === undefined ? "—" : props.score.value.toFixed(1)))
 
-// A colour for each count, so each reads apart from its neighbour. Red is left out: it would
-// read as a bad figure.
-const band = (name: string) => ({ solid: `var(--band-${name})`, tint: `var(--band-${name}-tint)`, ink: `var(--band-${name}-ink)` })
-const TONES = [band("good"), band("excellent"), band("average"), { solid: "var(--dash-accent-2)", tint: "var(--dash-tint-2)", ink: "var(--dash-ink)" }]
-const tone = (index: number) => TONES[index % TONES.length]
+// Every count in the one colour of the dashboards
+const TONE = { solid: "var(--dash-accent)", tint: "var(--dash-tint-2)", ink: "var(--dash-ink)" }
+const tone = (_index: number) => TONE
 </script>
