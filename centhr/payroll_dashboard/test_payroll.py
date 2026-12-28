@@ -99,6 +99,12 @@ class TestPayrollRun(PayrollTestCase):
 		PayrollRun(regular).run_step("submit_slips")
 		slips = self.slips_of(regular)
 		self.assertTrue(all(s.docstatus == 1 and s.journal_entry for s in slips.values()))
+		# The accrual is a draft until Accounts submits it
+		journals = {s.journal_entry for s in slips.values()}
+		self.assertEqual(
+			set(frappe.get_all("Journal Entry", {"name": ["in", list(journals)]}, pluck="docstatus")), {0}
+		)
+		submit_accruals(regular)
 
 		# The salary register agrees with its accrual journal entry, account by account
 		reco = gl_reco.reconcile(self.scope)
@@ -117,34 +123,26 @@ class TestPayrollRun(PayrollTestCase):
 		self.check_obligation(regular)
 
 	def check_payment_request(self, entry: str):
-		"""Accounts approves the payment request before the bank entry is made."""
+		"""The payment request ends the run: it is not approved in CentHR, and no bank entry is made."""
 		# A salary on hold is paid later, when it is released
 		payable = sum(s.net_pay for s in self.slips_of(entry).values() if s.status != "Withheld")
 		self.assertEqual(PayrollRun(entry).summary()["next_step"], "payment_request")
-		with self.assertRaisesRegex(frappe.ValidationError, "approved"):
+		with self.assertRaisesRegex(frappe.ValidationError, "Unknown"):
 			PayrollRun(entry).run_step("bank_entry", self.bank)
 
 		PayrollRun(entry).run_step("payment_request", self.bank)
 		summary = PayrollRun(entry).summary()
 		request = summary["payment_request"]
 		self.assertEqual(
-			(summary["next_step"], request["status"], request["amount"]), (None, "Pending Approval", payable)
+			(summary["next_step"], request["status"], request["amount"], request["can_decide"]),
+			(None, "Requested", payable, False),
 		)
-		# One request per entry
+		# One request per entry, and Accounts has nothing to decide on it
 		with self.assertRaises(frappe.ValidationError):
 			PayrollRun(entry).run_step("payment_request", self.bank)
-
-		payment_request.decide(request["name"], approve=True)
-		self.assertEqual(PayrollRun(entry).summary()["next_step"], "bank_entry")
-		PayrollRun(entry).run_step("bank_entry", self.bank)
-		summary = PayrollRun(entry).summary()
-		self.assertIsNone(summary["next_step"])
-		bank_entry = frappe.get_doc("Journal Entry", summary["payment_request"]["journal_entry"])
-
-		# Paid once Accounts submits the bank entry
-		bank_entry.update({"cheque_no": "TEST-1", "cheque_date": END})
-		bank_entry.submit()
-		self.assertEqual(PayrollRun(entry).summary()["payment_request"]["status"], "Paid")
+		with self.assertRaises(frappe.ValidationError):
+			payment_request.decide(request["name"], approve=True)
+		self.assertFalse(summary["payouts"])
 
 	def check_obligation(self, entry: str):
 		"""An obligation's liability is explained per employee, and paid through a request too."""
@@ -212,12 +210,9 @@ class TestPayrollRun(PayrollTestCase):
 		PayrollRun(entry).run_step("payment_request", self.bank)
 		PayrollRun(entry).run_step("cancel")
 
-		# Nothing of the run is left: no slips, no accrual, no open payment request
+		# Nothing of the run is left: no slips, no draft accrual, no open payment request
 		self.assertEqual(self.slips_of(entry), {})
-		self.assertEqual(
-			set(frappe.get_all("Journal Entry", filters={"name": ["in", list(journals)]}, pluck="docstatus")),
-			{2},
-		)
+		self.assertFalse(frappe.get_all("Journal Entry", filters={"name": ["in", list(journals)]}))
 		self.assertEqual(
 			frappe.db.get_value("Payment Request Form", {"payroll_entry": entry}, "status"), "Rejected"
 		)
@@ -786,7 +781,28 @@ def set_up_company(company: str) -> str:
 		{"default_payroll_payable_account": payable, "default_holiday_list": holidays.name},
 	)
 	frappe.clear_document_cache("Company", company)
+	map_payroll_cost_center(company)
 	return payable
+
+
+def map_payroll_cost_center(company: str) -> None:
+	"""Payroll is booked to the cost centre CentHr Settings names for the company."""
+	cost_center = frappe.db.get_value("Cost Center", {"company": company, "is_group": 0}, "name")
+	settings = frappe.get_doc("CentHr Settings")
+	if not any(row.company == company for row in settings.payroll_cost_centers):
+		settings.append("payroll_cost_centers", {"company": company, "cost_center": cost_center})
+		settings.save(ignore_permissions=True)
+
+
+def submit_accruals(entry: str) -> None:
+	"""Payroll saves its journal entries as drafts; Accounts submits them, which books the salaries."""
+	for name in frappe.get_all(
+		"Journal Entry Account",
+		{"reference_type": "Payroll Entry", "reference_name": entry, "docstatus": 0},
+		pluck="parent",
+		distinct=True,
+	):
+		frappe.get_doc("Journal Entry", name).submit()
 
 
 def make_structure(company: str) -> None:

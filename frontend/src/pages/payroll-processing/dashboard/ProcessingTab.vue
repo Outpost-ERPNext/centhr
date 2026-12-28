@@ -176,6 +176,7 @@
 		@reconcile="openReconciliation(quickComparison?.employee, quickComparison?.status)"
 	/>
 	<ExcelReconcileDialog v-model:open="reconcileOpen" v-model:result="reconciled" :scope="scope" :loading="reconciling" :focus="reconcileFocus" />
+	<PayrollCostCenterDialog v-model:open="costCenterAsk.open" :company="scope.company" :can-save="costCenterAsk.canSave" @chosen="costCenterAsk.then" />
 </template>
 
 <script setup lang="ts">
@@ -191,6 +192,7 @@ import SegmentedTabs from "@/components/SegmentedTabs.vue"
 import TintedStatCard from "@/components/TintedStatCard.vue"
 import StatusBadge from "@/components/StatusBadge.vue"
 import ExcelReconcileDialog from "../ExcelReconcileDialog.vue"
+import PayrollCostCenterDialog from "../PayrollCostCenterDialog.vue"
 import PayrollRunCard from "../PayrollRunCard.vue"
 import type { ReconcileFocus } from "../ReconcileResultTable.vue"
 import SalarySlipQuickView from "../SalarySlipQuickView.vue"
@@ -206,6 +208,7 @@ import {
 	exportSalaryRegister,
 	exportSlips,
 	getCheckinMismatch,
+	getPayrollCostCenter,
 	getProcessing,
 	recalculateDraftSlips,
 	syncCheckinAttendance,
@@ -298,7 +301,7 @@ const generateOptions = computed(() => {
 			description: again ? (count ? "Adds a supplementary payroll entry" : "Generated for this cycle") : `${count} ${note.waiting}`,
 			icon: note.icon,
 			disabled: !count,
-			onClick: () => confirmGenerate(batch),
+			onClick: () => withCostCenter((costCenter) => confirmGenerate(batch, costCenter)),
 		}
 	})
 	const ready = batches.value.filter((batch) => waiting.value[batch])
@@ -309,7 +312,7 @@ const generateOptions = computed(() => {
 			description: `${ready.length} batches, ${count} employees`,
 			icon: "lucide-layers",
 			disabled: false,
-			onClick: () => confirmGenerateAll(ready),
+			onClick: () => withCostCenter((costCenter) => confirmGenerateAll(ready, costCenter)),
 		})
 	}
 	return options
@@ -477,7 +480,15 @@ function generatedNote(result: { advances_recovered: number; attendance_marked: 
 		.join("")
 }
 
-function confirmGenerate(batch: PayrollBatch) {
+/** Payroll is booked to the company's cost center in CentHr Settings; without one, it is asked for first. */
+const costCenterAsk = ref({ open: false, canSave: false, then: (_costCenter: string) => {} })
+async function withCostCenter(generate: (costCenter?: string) => void) {
+	const { cost_center, can_edit } = await getPayrollCostCenter(props.scope.company)
+	if (cost_center) return generate()
+	costCenterAsk.value = { open: true, canSave: can_edit, then: generate }
+}
+
+function confirmGenerate(batch: PayrollBatch, costCenter?: string) {
 	const count = waiting.value[batch] || 0
 	const entries = entriesFor(batch)
 	const who = batch === "Exited" ? "employees who left in this cycle" : batch === "Regular" ? "employees" : `employees of the ${batch} batch`
@@ -490,7 +501,7 @@ function confirmGenerate(batch: PayrollBatch) {
 		onConfirm: async () => {
 			generating.value = true
 			try {
-				const result = await generatePayroll(props.scope.company, props.scope.from, props.scope.to, batch)
+				const result = await generatePayroll(props.scope.company, props.scope.from, props.scope.to, batch, costCenter)
 				const names = result.runs?.length ? result.runs : [result.name]
 				toast.success(`Payroll ${names.length === 1 ? "entry" : "entries"} ${names.join(", ")} created${generatedNote(result)}`)
 				await Promise.all([refresh(), reloadMismatch()])
@@ -501,7 +512,7 @@ function confirmGenerate(batch: PayrollBatch) {
 	})
 }
 
-function confirmGenerateAll(ready: PayrollBatch[]) {
+function confirmGenerateAll(ready: PayrollBatch[], costCenter?: string) {
 	dialog.confirm({
 		title: "Generate all batches",
 		message: `Create the payroll of ${props.scope.company}, ${cycleLabel(props.scope.from, props.scope.to)}, for each batch with employees waiting: ${ready.join(", ")}? Each batch gets its own payroll entry and draft salary slips. A batch that fails does not stop the others. Review the Pre-Check Audit first.`,
@@ -509,7 +520,7 @@ function confirmGenerateAll(ready: PayrollBatch[]) {
 		onConfirm: async () => {
 			generating.value = true
 			try {
-				const result = await generatePayrollBatches(props.scope.company, props.scope.from, props.scope.to)
+				const result = await generatePayrollBatches(props.scope.company, props.scope.from, props.scope.to, costCenter)
 				const created = result.outcomes.flatMap((o) => o.runs || [])
 				if (created.length) toast.success(`Payroll entries ${created.join(", ")} created${generatedNote(result)}`)
 				for (const outcome of result.outcomes.filter((o) => o.error)) {

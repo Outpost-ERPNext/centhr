@@ -9,12 +9,14 @@ from frappe.utils import flt, now_datetime
 # Who decides on a payment request. The requester works in HR; the money is Accounts' to release
 APPROVER_ROLES = ("Accounts Manager", "System Manager")
 PENDING, APPROVED, REJECTED, PAID = "Pending Approval", "Approved", "Rejected", "Paid"
+# A payroll request is not approved here: it is paid from the Payment Dashboard
+REQUESTED = "Requested"
 SUBJECT_FIELD = {"Payroll": "payroll_entry", "Statutory": "statutory_obligation"}
 
 
 class PaymentRequestForm(Document):
 	def before_insert(self):
-		self.status = PENDING
+		self.status = REQUESTED if self.request_type == "Payroll" else PENDING
 		self.requested_by = frappe.session.user
 		self.approved_by = self.approved_on = self.rejection_reason = self.journal_entry = None
 

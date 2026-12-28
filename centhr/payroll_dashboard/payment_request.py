@@ -9,6 +9,7 @@ from centhr.centhr.doctype.payment_request_form.payment_request_form import (
 	APPROVER_ROLES,
 	PENDING,
 	REJECTED,
+	REQUESTED,
 	SUBJECT_FIELD,
 )
 
@@ -32,7 +33,8 @@ FIELDS = [
 
 
 def request_for_run(entry, payment_account: str | None = None) -> str:
-	"""Ask Accounts to pay a payroll entry whose salary slips are submitted."""
+	"""Request the payment of a payroll entry whose salary slips are submitted. It is not approved in
+	CentHR: the request ends the run, and the salaries are paid from the Payment Dashboard."""
 	entry.check_permission("write")
 	return (
 		frappe.get_doc(
@@ -93,8 +95,9 @@ def request_for_obligation(
 
 
 def get_payable_amount(entry) -> float:
-	"""What the run's accrual journals credited to payroll payable; the net pay of its submitted
-	slips when it has no accrual yet. Withheld salaries are paid later, by their own bank entry."""
+	"""What the run's accrual journals credited to payroll payable, drafts included: payroll saves them
+	as drafts for Accounts. The net pay of its submitted slips when it has no accrual yet. Withheld
+	salaries are paid later, by their own bank entry."""
 	slips = frappe.get_all(
 		"Salary Slip",
 		filters={"payroll_entry": entry.name, "docstatus": 1},
@@ -107,7 +110,11 @@ def get_payable_amount(entry) -> float:
 		return net_pay
 	lines = frappe.get_all(
 		"Journal Entry Account",
-		filters={"parent": ["in", journals], "account": entry.payroll_payable_account, "docstatus": 1},
+		filters={
+			"parent": ["in", journals],
+			"account": entry.payroll_payable_account,
+			"docstatus": ["!=", 2],
+		},
 		fields=["credit_in_account_currency", "debit_in_account_currency"],
 	)
 	booked = sum(flt(line.credit_in_account_currency) - flt(line.debit_in_account_currency) for line in lines)
@@ -174,17 +181,12 @@ def decide(name: str, approve: bool, reason: str | None = None) -> dict:
 	return {"name": request.name, "status": request.status}
 
 
-def link_bank_entry(payroll_entry: str, journal_entry: str) -> None:
-	"""The run's bank entry pays its approved request."""
-	name = frappe.db.get_value(DOCTYPE, {"payroll_entry": payroll_entry, "status": APPROVED})
-	if name:
-		frappe.get_doc(DOCTYPE, name).set_bank_entry(journal_entry)
-
-
 def close_for_cancelled_run(payroll_entry: str) -> None:
 	"""A cancelled payroll entry has nothing left to pay."""
 	for name in frappe.get_all(
-		DOCTYPE, filters={"payroll_entry": payroll_entry, "status": ["in", [PENDING, APPROVED]]}, pluck="name"
+		DOCTYPE,
+		filters={"payroll_entry": payroll_entry, "status": ["in", [REQUESTED, PENDING, APPROVED]]},
+		pluck="name",
 	):
 		frappe.db.set_value(
 			DOCTYPE, name, {"status": REJECTED, "rejection_reason": _("The payroll entry was cancelled.")}

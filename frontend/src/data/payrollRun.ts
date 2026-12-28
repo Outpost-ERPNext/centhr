@@ -31,7 +31,7 @@ export interface PayrollRun {
 
 export type PayrollBatch = string
 
-export type StepKey = "submit" | "create_slips" | "submit_slips" | "book_accrual" | "payment_request" | "bank_entry" | "release_withheld" | "cancel"
+export type StepKey = "submit" | "create_slips" | "submit_slips" | "book_accrual" | "payment_request" | "release_withheld" | "cancel"
 
 interface Step {
 	label: string
@@ -66,13 +66,7 @@ export const STEPS: Record<StepKey, Step> = {
 	payment_request: {
 		label: "Request payment",
 		icon: "lucide-file-check",
-		confirm: "Request payment of these salaries? A Payment Request Form goes to Accounts for approval. The bank entry is made once it is approved.",
-		needsAccount: true,
-	},
-	bank_entry: {
-		label: "Make bank entry",
-		icon: "lucide-landmark",
-		confirm: "Make the bank entry of the approved payment request? It is a draft for Accounts to review and submit.",
+		confirm: "Request payment of these salaries? A Payment Request is made and the payroll run is done in CentHR. The salaries are paid from the Payment Dashboard.",
 		needsAccount: true,
 	},
 	release_withheld: {
@@ -96,8 +90,6 @@ export function stages(run: PayrollRun) {
 		{ label: "Salary slips created", done: !!run.salary_slips_created },
 		{ label: "Salary slips submitted", done: !!run.salary_slips_submitted },
 		{ label: "Payment requested", done: !!request && request !== "Rejected" },
-		{ label: "Payment approved", done: request === "Approved" || request === "Paid" },
-		{ label: "Bank entry made", done: run.payouts.length > 0 },
 	]
 }
 
@@ -114,12 +106,13 @@ interface GenerateNotes {
 }
 
 /** A batch can get more than one entry: one per payroll payable account and currency. `runs` names them all. */
-export function generatePayroll(company: string, from: string, to: string, batch: PayrollBatch) {
+export function generatePayroll(company: string, from: string, to: string, batch: PayrollBatch, costCenter?: string) {
 	return api<PayrollRun & GenerateNotes & { runs: string[] }>("centhr.api.payroll.generate_payroll", {
 		company,
 		start_date: from,
 		end_date: to,
 		batch,
+		...(costCenter ? { cost_center: costCenter } : {}),
 	})
 }
 
@@ -132,9 +125,9 @@ export function runPayrollStep(name: string, step: StepKey, paymentAccount?: str
 }
 
 /** Every batch with someone waiting, in one go; a batch that fails or has nobody does not stop the others. */
-export function generatePayrollBatches(company: string, from: string, to: string) {
+export function generatePayrollBatches(company: string, from: string, to: string, costCenter?: string) {
 	return api<GenerateNotes & { outcomes: { batch: PayrollBatch; runs?: string[]; skipped?: string; error?: string }[] }>(
 		"centhr.api.payroll.generate_payroll_batches",
-		{ company, start_date: from, end_date: to }
+		{ company, start_date: from, end_date: to, ...(costCenter ? { cost_center: costCenter } : {}) }
 	)
 }

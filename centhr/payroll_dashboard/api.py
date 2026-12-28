@@ -410,6 +410,21 @@ def get_payroll_settings(company: str) -> dict:
 	return settings.get_settings(company)
 
 
+@frappe.whitelist()
+def get_payroll_cost_center(company: str) -> dict:
+	"""The cost centre the company's payroll is booked to, asked for at Generate when there is none."""
+	frappe.has_permission("Company", "read", doc=company, throw=True)
+	return {"cost_center": settings.get_payroll_cost_center(company), "can_edit": settings.can_edit()}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_payroll_cost_center(company: str, cost_center: str) -> None:
+	from centhr.centhr.doctype.centhr_settings.centhr_settings import validate_payroll_cost_center
+
+	validate_payroll_cost_center(company, cost_center)
+	settings.set_payroll_cost_center(company, cost_center)
+
+
 @frappe.whitelist(methods=["POST"])
 def save_payroll_settings(
 	company: str,
@@ -417,12 +432,19 @@ def save_payroll_settings(
 	auto_recover_advances: bool | int = False,
 	site: dict | str | None = None,
 	submitter_roles: list[str] | str | None = None,
+	cost_center: str | None = None,
 ) -> dict:
 	"""The company's pay cycle start day and whether payroll recovers overdue advances. `site` holds
 	the calculation rules of HRMS's Payroll Settings, which apply to every company; `submitter_roles`
-	the roles that may submit salary slips (CentHr Settings), left as they are when not sent."""
+	the roles that may submit salary slips (CentHr Settings), left as they are when not sent;
+	`cost_center` the cost centre the company's payroll is booked to."""
 	return settings.save_settings(
-		company, start_day, bool(int(auto_recover_advances)), parse(site), parse(submitter_roles)
+		company,
+		start_day,
+		bool(int(auto_recover_advances)),
+		parse(site),
+		parse(submitter_roles),
+		cost_center or None,
 	)
 
 

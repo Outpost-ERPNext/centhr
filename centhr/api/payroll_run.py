@@ -1,5 +1,5 @@
 """The payroll run of one company and period, step by step as the Payroll Entry form does it in Desk:
-submit the entry (HRMS creates the draft salary slips), submit the slips, then make the bank entry."""
+submit the entry (HRMS creates the draft salary slips), submit the slips, then request the payment."""
 
 import re
 
@@ -8,7 +8,9 @@ from frappe import _
 from frappe.query_builder.functions import IfNull
 from frappe.utils import getdate
 
+from centhr.centhr.doctype.centhr_settings.centhr_settings import validate_payroll_cost_center
 from centhr.payroll_dashboard import confidential, payment_request
+from centhr.payroll_dashboard.settings import get_payroll_cost_center
 
 # Bank and Cash journal entries pay the payroll out; HRMS links them to the entry by reference
 PAYOUT_VOUCHER_TYPES = ["Bank Entry", "Cash Entry"]
@@ -16,6 +18,10 @@ PAYOUT_VOUCHER_TYPES = ["Bank Entry", "Cash Entry"]
 
 BATCHES = confidential.STANDARD_BATCHES
 SAVEPOINT = "payroll_generate"
+
+
+class CostCenterMissing(frappe.ValidationError):
+	"""The company has no payroll cost centre in CentHr Settings; the dashboard asks for one."""
 
 
 class PayrollGenerator:
@@ -28,12 +34,20 @@ class PayrollGenerator:
 	Generating a batch again pays only those who are not paid yet: employees without a salary slip in the
 	period who are on no payroll entry of it, such as someone who joined or was assigned a structure late."""
 
-	def __init__(self, company: str, start_date: str, end_date: str, batch: str = "Regular"):
+	def __init__(
+		self,
+		company: str,
+		start_date: str,
+		end_date: str,
+		batch: str = "Regular",
+		cost_center: str | None = None,
+	):
 		confidential.check_may_use(company, batch)
 		self.company = company
 		self.start_date = getdate(start_date)
 		self.end_date = getdate(end_date)
 		self.batch = batch
+		self.cost_center = get_cost_center(company, cost_center)
 		self.assignments: dict[str, frappe._dict] = {}
 
 	def run(self) -> str:
@@ -115,7 +129,7 @@ class PayrollGenerator:
 				"currency": currency,
 				"exchange_rate": 1,
 				"payroll_payable_account": account or defaults.default_payroll_payable_account,
-				"cost_center": defaults.cost_center,
+				"cost_center": self.cost_center,
 				"payment_account": defaults.default_bank_account,
 			}
 		)
@@ -124,7 +138,7 @@ class PayrollGenerator:
 		defaults = frappe.get_cached_value(
 			"Company",
 			self.company,
-			["default_currency", "default_payroll_payable_account", "cost_center", "default_bank_account"],
+			["default_currency", "default_payroll_payable_account", "default_bank_account"],
 			as_dict=True,
 		)
 		if not defaults.default_payroll_payable_account:
@@ -266,6 +280,20 @@ class PayrollGenerator:
 				pluck="name",
 			)
 		)
+
+
+def get_cost_center(company: str, chosen: str | None = None) -> str:
+	"""The cost centre chosen for this run, else the company's in CentHr Settings. Not the company's
+	own default: that is often the main cost centre, which the company sites do not book payroll to."""
+	cost_center = chosen or get_payroll_cost_center(company)
+	if not cost_center:
+		frappe.throw(
+			_("Choose the cost center payroll of {0} is booked to.").format(company),
+			CostCenterMissing,
+			title=_("Payroll Cost Center Missing"),
+		)
+	validate_payroll_cost_center(company, cost_center)
+	return cost_center
 
 
 def check_slips_made(entry: str) -> None:
@@ -416,11 +444,9 @@ class PayrollRun:
 			return "submit_slips"
 		if payouts:
 			return None
-		# Accounts approves the payment request before the bank entry is made
+		# The run ends with its payment request; the payment is made from the Payment Dashboard
 		request = payment_request.get_latest("Payroll", entry.name)
-		if not payment_request.is_open(request):
-			return "payment_request"
-		return "bank_entry" if request["status"] == payment_request.APPROVED else None
+		return None if payment_request.is_open(request) else "payment_request"
 
 	def run_step(self, step: str, payment_account: str | None = None):
 		steps = {
@@ -429,7 +455,6 @@ class PayrollRun:
 			"submit_slips": self.submit_slips,
 			"book_accrual": self.book_accrual,
 			"payment_request": lambda: self.request_payment(payment_account),
-			"bank_entry": lambda: self.pay_out(payment_account),
 			"release_withheld": lambda: self.pay_out(payment_account, withheld=True),
 			"cancel": self.cancel,
 		}
@@ -481,24 +506,11 @@ class PayrollRun:
 		payment_request.request_for_run(self.entry)
 
 	def pay_out(self, payment_account: str | None, withheld: bool = False):
-		"""Creates the draft bank entry, as Desk does; it is reviewed and submitted in Accounts.
-		Salaries are paid once their payment request is approved; withheld ones when they are released."""
-		if not withheld:
-			self.check_request_approved()
+		"""Creates the draft bank entry of the withheld salaries once they are released, as Desk does;
+		it is reviewed and submitted in Accounts. The run's other salaries are paid from the Payment
+		Dashboard, after their payment request."""
 		self.set_payment_account(payment_account)
-		bank_entry = self.entry.make_bank_entry(for_withheld_salaries=withheld)
-		if bank_entry and not withheld:
-			payment_request.link_bank_entry(self.entry.name, bank_entry.get("name"))
-
-	def check_request_approved(self):
-		request = payment_request.get_latest("Payroll", self.entry.name)
-		if not request or request["status"] != payment_request.APPROVED:
-			frappe.throw(
-				_("The payment request of {0} must be approved before its bank entry is made.").format(
-					self.entry.name
-				),
-				title=_("Payment Not Approved"),
-			)
+		self.entry.make_bank_entry(for_withheld_salaries=withheld)
 
 	def cancel(self):
 		self.entry.cancel()

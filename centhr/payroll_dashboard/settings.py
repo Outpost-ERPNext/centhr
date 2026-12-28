@@ -37,6 +37,7 @@ def get_settings(company: str) -> dict:
 		# Roles that may submit salary slips; none means the standard Salary Slip permissions decide
 		"submitter_roles": permissions.get_submitter_roles(),
 		"can_edit_submitter_roles": bool(frappe.has_permission(permissions.SETTINGS, "write")),
+		"cost_center": get_payroll_cost_center(company),
 	}
 
 
@@ -75,6 +76,7 @@ def save_settings(
 	auto_recover_advances: bool,
 	site: dict | None = None,
 	submitter_roles: list[str] | None = None,
+	cost_center: str | None = None,
 ) -> dict:
 	if not can_edit():
 		frappe.throw(_("You do not have permission to change the payroll settings."), frappe.PermissionError)
@@ -97,7 +99,31 @@ def save_settings(
 		save_site_settings(site)
 	if submitter_roles is not None and set(submitter_roles) != set(permissions.get_submitter_roles()):
 		permissions.save_submitter_roles(submitter_roles)
+	if cost_center and cost_center != get_payroll_cost_center(company):
+		set_payroll_cost_center(company, cost_center)
 	return get_settings(company)
+
+
+def get_payroll_cost_center(company: str) -> str | None:
+	"""The cost centre the company's payroll is booked to (CentHr Settings > Payroll)."""
+	return frappe.db.get_value(
+		"Payroll Cost Center Default",
+		{"parenttype": permissions.SETTINGS, "parent": permissions.SETTINGS, "company": company},
+		"cost_center",
+	)
+
+
+def set_payroll_cost_center(company: str, cost_center: str) -> None:
+	"""HR keeps the mapping from the dashboard without rights on CentHr Settings, as with the pay cycle."""
+	if not can_edit():
+		frappe.throw(_("You do not have permission to change the payroll settings."), frappe.PermissionError)
+	settings = frappe.get_doc(permissions.SETTINGS)
+	row = next((row for row in settings.payroll_cost_centers if row.company == company), None)
+	if row:
+		row.cost_center = cost_center
+	else:
+		settings.append("payroll_cost_centers", {"company": company, "cost_center": cost_center})
+	settings.save(ignore_permissions=True)
 
 
 def get_start_day(company: str | None) -> int:

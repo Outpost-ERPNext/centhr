@@ -1,12 +1,12 @@
 <template>
-	<Dialog v-model:open="open" size="4xl">
+	<Dialog v-model:open="open" :size="editing || direct ? '3xl' : '4xl'">
 		<template #title>
 			<div class="flex flex-wrap items-center gap-2.5 pr-2">
 				<span class="flex size-8 shrink-0 items-center justify-center rounded-4 bg-ch-subtle text-ch-ink-2" aria-hidden="true">
 					<span class="lucide-shield size-4" />
 				</span>
 				<h3 class="text-[16px] font-semibold leading-5 text-ch-ink">{{ heading }}</h3>
-				<template v-if="!editing">
+				<template v-if="!editing && !direct">
 					<span class="rounded-full bg-ch-green-bg px-2 py-0.5 text-[11.5px] font-medium text-ch-green-ink">{{ rows.length }} configured</span>
 					<div class="ml-auto flex items-center gap-2">
 						<Button v-if="rights.create" variant="solid" size="sm" icon-left="lucide-plus" label="Add obligation" @click="add({ company: company || undefined })" />
@@ -17,7 +17,8 @@
 		</template>
 
 		<div class="flex flex-col gap-3 text-[13px]">
-			<template v-if="!editing">
+			<!-- Opened on one obligation, the dialog shows only its form: the list would flash first while it loads -->
+			<template v-if="!editing && !direct">
 				<div class="max-h-[56vh] overflow-auto rounded-4 border border-ch-line">
 					<table class="w-full min-w-[720px] text-left">
 						<thead class="sticky top-0 z-[1] bg-ch-subtle text-ch-ink-3">
@@ -66,60 +67,14 @@
 				<p class="text-[12.5px] text-ch-ink-3">Credits to the liability accounts are what payroll accrued. Debits are the statutory payments.</p>
 			</template>
 
-			<div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-				<FormControl v-model="editing.obligation_name" label="Obligation" placeholder="For example: PAYE, Pension" required />
-				<LinkField v-model="editing.company" doctype="Company" label="Company" required size="md" :disabled="!!editing.name" />
-				<LinkField v-model="editing.payment_account" doctype="Account" label="Usually paid from" size="md" :filters="paymentFilters" />
-				<div class="flex flex-col gap-1.5 sm:col-span-2">
-					<span class="text-[12px] text-ch-ink-2">Liability accounts <span class="text-ch-red-ink">*</span></span>
-					<div v-for="(account, index) in accounts" :key="index" class="flex items-center gap-2">
-						<div class="min-w-0 flex-1">
-							<LinkField
-								:model-value="account"
-								doctype="Account"
-								size="md"
-								:placeholder="index ? 'Another liability account' : 'Liability account'"
-								:filters="liabilityFilters"
-								@update:model-value="(value) => (accounts[index] = value || '')"
-							/>
-						</div>
-						<span v-if="!index" class="w-16 text-[12px] text-ch-ink-3">Primary</span>
-						<Button v-else size="sm" icon="lucide-x" aria-label="Remove account" tooltip="Remove" class="w-16" @click="accounts.splice(index, 1)" />
-					</div>
-					<div>
-						<Button size="sm" icon-left="lucide-plus" label="Add account" :disabled="accounts.some((a) => !a)" @click="accounts.push('')" />
-					</div>
-				</div>
-				<FormControl v-model="editing.frequency" type="select" label="Falls due" :options="FREQUENCIES" />
-				<FormControl v-if="editing.frequency === 'Monthly'" v-model="editing.due_rule" type="select" label="Due rule" :options="DUE_RULES" />
-				<FormControl
-					v-if="workingDays"
-					v-model="editing.working_days"
-					type="number"
-					label="Working days after the cycle ends"
-					:min="1"
-					description="Weekends and the holidays of the company's default holiday list are not counted."
-				/>
-				<FormControl v-else-if="editing.frequency !== NO_DEADLINE" v-model="editing.due_day" type="number" label="Due on day of the month" :min="1" :max="31" description="31 means the last day of the month." />
-				<FormControl
-					v-if="!['Monthly', NO_DEADLINE].includes(editing.frequency)"
-					v-model="editing.due_months"
-					label="Due months"
-					placeholder="For example: 1, 4, 7, 10"
-					description="Month numbers, separated by commas. Leave empty for the usual months of the frequency. For quarter ends, enter 3, 6, 9, 12 with day 31."
-				/>
-				<p v-if="editing.frequency === NO_DEADLINE" class="self-center text-ch-ink-3">The obligation is tracked but is never overdue.</p>
-				<label class="flex items-center gap-2 self-end pb-1 text-ch-ink-2"><Checkbox v-model="disabled" /> Disabled</label>
-				<p class="text-ch-ink-3 sm:col-span-2">
-					The liability accounts are the plain liability accounts that payroll credits for this obligation, not payable party accounts. For example, the
-					employee and the employer pension accounts. A payment is booked to them up to what each holds.
-				</p>
-			</div>
+			<ObligationForm v-else-if="editing" v-model:accounts="accounts" :record="editing" />
+			<div v-else class="flex justify-center py-10"><LoadingIndicator class="size-5 text-ch-ink-3" /></div>
 		</div>
 
 		<template v-if="editing" #actions>
 			<div class="flex justify-end gap-2">
-				<Button label="Back" @click="editing = null" />
+				<Button v-if="direct" label="Cancel" @click="open = false" />
+				<Button v-else label="Back" @click="editing = null" />
 				<Button variant="solid" label="Save" :disabled="!complete" :loading="saving" @click="saveAndReload" />
 			</div>
 		</template>
@@ -128,20 +83,14 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue"
-import { Button, Checkbox, Dialog, FormControl, dialog, toast } from "frappe-ui"
-import LinkField from "@/components/fields/LinkField.vue"
+import { Button, Dialog, LoadingIndicator, dialog, toast } from "frappe-ui"
 import StatusBadge from "@/components/StatusBadge.vue"
 import { getList } from "@/data/list"
 import { useRecords } from "@/data/records"
 import type { Tone } from "@/utils/status"
+import ObligationForm from "./ObligationForm.vue"
+import { NO_DEADLINE, WORKING_DAYS } from "./obligationRules"
 
-const NO_DEADLINE = "No deadline"
-const WORKING_DAYS = "Working days after cycle end"
-const FREQUENCIES = ["Monthly", "Quarterly", "Bi-Annually", "Yearly", NO_DEADLINE]
-const DUE_RULES = [
-	{ label: "Day of the next month", value: "Day of month" },
-	{ label: "Working days after the cycle ends", value: WORKING_DAYS },
-]
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const QUARTER_MONTHS = [1, 4, 7, 10]
 const RULE_TONES: Record<string, Tone> = { Monthly: "green", Quarterly: "blue", "Bi-Annually": "blue", Yearly: "amber", [NO_DEADLINE]: "gray" }
@@ -179,17 +128,26 @@ watch(editing, (record) => {
 	if (record) accounts.value = record.accounts?.length ? [...record.accounts] : [record.liability_account || ""]
 })
 const workingDays = computed(() => editing.value?.frequency === "Monthly" && editing.value?.due_rule === WORKING_DAYS)
+// Opened on one obligation: its form only, closed by Cancel or Save
+const direct = ref(false)
 watch(open, async (value) => {
-	if (!value) return
 	editing.value = null
+	if (!value) return
 	const { record } = props
+	direct.value = !!record
 	if (record && !record.name) add({ ...record })
 	await reload()
+	if (!open.value) return
 	const saved = record?.name && rows.value.find((row) => row.name === record.name)
 	if (saved && rights.value.write) edit(saved)
+	// Without the right to change it, the list shows the obligation instead
+	else if (record?.name) direct.value = false
 })
 
-const heading = computed(() => (!editing.value ? "Statutory obligations" : editing.value.name ? `Edit ${editing.value.obligation_name}` : "Add obligation"))
+const heading = computed(() => {
+	if (editing.value) return editing.value.name ? `Edit ${editing.value.obligation_name}` : "Add obligation"
+	return direct.value ? "Statutory obligation" : "Statutory obligations"
+})
 
 /** "Monthly · day 10", "Monthly · 7 working days after the cycle", "Bi-Annually · Jul & Dec · last day" or "No deadline". */
 function deadlineRule(row: Record<string, any>) {
@@ -216,17 +174,11 @@ function openDesk() {
 	window.open("/desk/statutory-obligation", "_blank")
 }
 
-const liabilityFilters = computed(() => ({ company: editing.value?.company, is_group: 0, root_type: "Liability", account_type: ["not in", ["Payable", "Receivable"]] }))
-const paymentFilters = computed(() => ({ company: editing.value?.company, is_group: 0, account_type: ["in", ["Bank", "Cash"]] }))
 const complete = computed(() => {
 	const record = editing.value
 	if (!record?.obligation_name || !record.company || !accounts.value.some(Boolean)) return false
 	if (record.frequency === NO_DEADLINE) return true
 	return workingDays.value ? Number(record.working_days) > 0 : !!record.due_day
-})
-const disabled = computed({
-	get: () => !!editing.value?.disabled,
-	set: (value: boolean) => (editing.value!.disabled = value ? 1 : 0),
 })
 
 async function saveAndReload() {
@@ -235,7 +187,8 @@ async function saveAndReload() {
 	await save()
 	toast.success("Obligation saved")
 	emit("changed")
-	await reload()
+	if (direct.value) open.value = false
+	else await reload()
 }
 
 function confirmRemove(row: Record<string, any>) {

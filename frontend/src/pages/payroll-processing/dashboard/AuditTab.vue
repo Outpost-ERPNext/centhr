@@ -7,6 +7,7 @@
 				:key="card.key"
 				clickable
 				compact
+				outlined
 				:active="check === card.key"
 				:label="card.label"
 				:value="cardValue(card)"
@@ -154,7 +155,10 @@
 		</template>
 		<template #cell-payroll="{ row }">
 			<div class="min-w-0">
-				<StatusBadge pill :tone="payrollTone(row)" :status="payrollStatus(row)" />
+				<div class="flex flex-wrap items-center gap-1">
+					<StatusBadge pill :tone="ELIGIBILITY_TONES[eligibility(row)]" :status="eligibility(row)" />
+					<StatusBadge v-if="slipStatus(row)" pill :tone="PAYROLL_TONES[slipStatus(row)!] || 'gray'" :status="slipStatus(row)!" />
+				</div>
 				<div v-if="row.hold" class="truncate text-[12px] text-ch-ink-3" :title="holdNote(row)">{{ holdNote(row) }}</div>
 			</div>
 		</template>
@@ -336,7 +340,7 @@ const filtered = computed(() => {
 		.filter((r) => !term || searchText(r).includes(term))
 		.filter((r) => !department.value || r.department === department.value)
 		.filter((r) => !structure.value || r.salary_structure === structure.value)
-		.filter((r) => !payroll.value || payrollStatus(r) === payroll.value)
+		.filter((r) => !payroll.value || payrollMatches(r, payroll.value))
 })
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const hasFilters = computed(() => !!(search.value || department.value || structure.value || payroll.value || view.value !== "all"))
@@ -413,7 +417,10 @@ const columns = computed<Column[]>(() => [
 	{ key: "employee_name", label: "Employee name", width: "minmax(140px,1.6fr)", class: "font-medium" },
 	{ key: "department", label: "Department", width: "minmax(110px,1.1fr)", hideOnMobile: true },
 	...(CHECK_COLUMNS[check.value] || [{ key: "salary_structure", label: "Salary structure", width: "minmax(130px,1.2fr)" }]),
-	{ key: "issues", label: "Audit status", width: "minmax(160px,1.6fr)" },
+	// A check's card lists what is wrong with each employee, as Omnibiz's Issue column does
+	check.value === "status"
+		? { key: "issues", label: "Audit status", width: "minmax(160px,1.6fr)" }
+		: { key: "issues", label: "Issue", width: "minmax(220px,2.2fr)" },
 	{ key: "payroll", label: "Payroll status", width: "125px" },
 	// Room for one labelled button and two icons
 	{ key: "actions", label: "", width: "212px", align: "right" },
@@ -559,31 +566,30 @@ function clear() {
 	view.value = "all"
 }
 
-/** Where each salary stands in the cycle, from what stops it to paid. */
-const PAYROLL_TONES: Record<string, Tone> = {
-	"Not eligible": "gray",
-	"Action needed": "amber",
-	Eligible: "blue",
-	Draft: "amber",
-	Submitted: "green",
-	Paid: "green",
-	Withheld: "red",
-	"On hold": "red",
-}
-const payrollOptions = computed(() =>
-	Object.keys(PAYROLL_TONES).map((label) => ({ label: `${label} (${checked.value.filter((r) => payrollStatus(r) === label).length})`, value: label }))
-)
-
-/** A hold first; then the slip's own status, or Paid, once there is one; before that, whether the audit
- * found something. */
-function payrollStatus(row: AuditRow) {
+/** Whether the employee is paid in this cycle: an active salary structure and no hold. What the audit
+ * found is in the audit status; it needs a look, but does not keep the employee out of payroll. */
+const ELIGIBILITY_TONES: Record<string, Tone> = { Eligible: "green", "Not eligible": "gray", "On hold": "red" }
+// Loosely typed: the table's cell slot gives the row as a plain record
+function eligibility(row: AuditRow | Record<string, any>) {
 	if (row.hold) return "On hold"
-	if (row.paid) return "Paid"
-	if (row.slip_status) return row.slip_status
-	if (!row.assignment) return "Not eligible"
-	return Object.keys(row.issues).length ? "Action needed" : "Eligible"
+	return row.assignment && !row.structure_inactive ? "Eligible" : "Not eligible"
 }
-const payrollTone = (row: AuditRow): Tone => PAYROLL_TONES[payrollStatus(row)] || "gray"
+
+/** Where the salary slip stands, once there is one. */
+const PAYROLL_TONES: Record<string, Tone> = { Draft: "amber", Submitted: "blue", Paid: "green", Withheld: "red" }
+function slipStatus(row: AuditRow | Record<string, any>): string | null {
+	if (row.paid) return "Paid"
+	return row.slip_status || null
+}
+
+/** The filter matches either: eligible employees, or those whose slip is a draft, and so on. */
+const payrollMatches = (row: AuditRow, value: string) => eligibility(row) === value || slipStatus(row) === value
+const payrollOptions = computed(() =>
+	[...Object.keys(ELIGIBILITY_TONES), ...Object.keys(PAYROLL_TONES)].map((label) => ({
+		label: `${label} (${checked.value.filter((r) => payrollMatches(r, label)).length})`,
+		value: label,
+	}))
+)
 
 // HR marks the days the Attendance check found, one employee at a time
 loadPermissions(["Attendance", "Salary Structure Assignment"])

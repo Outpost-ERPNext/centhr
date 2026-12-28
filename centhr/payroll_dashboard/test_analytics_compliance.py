@@ -14,7 +14,14 @@ from centhr.centhr.report.salary_register_vs_gl import salary_register_vs_gl
 from centhr.payroll_dashboard import analytics, compliance, gl_reco, reports, untracked_obligations
 from centhr.payroll_dashboard.salary_breakdown import BreakdownSheet, SalaryBreakdown
 from centhr.payroll_dashboard.scope import Scope, totals
-from centhr.payroll_dashboard.test_payroll import BASE, COMPONENT, END, START, PayrollTestCase
+from centhr.payroll_dashboard.test_payroll import (
+	BASE,
+	COMPONENT,
+	END,
+	START,
+	PayrollTestCase,
+	submit_accruals,
+)
 
 
 class TestAnalyticsAndCompliance(PayrollTestCase):
@@ -25,6 +32,7 @@ class TestAnalyticsAndCompliance(PayrollTestCase):
 		super().setUpClass()
 		cls.entry = PayrollGenerator(cls.company, START, END, "Regular").run()
 		PayrollRun(cls.entry).run_step("submit_slips")
+		submit_accruals(cls.entry)
 		cls.department = frappe.db.get_value("Employee", cls.staff[0].name, "department")
 		cls.expense = frappe.db.get_value(
 			"Salary Component Account", {"parent": COMPONENT, "company": cls.company}, "account"

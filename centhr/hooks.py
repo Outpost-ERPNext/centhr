@@ -207,6 +207,9 @@ after_uninstall = [
 
 doctype_js = {"Employee": "public/js/employee.js", "Holiday List": "public/js/holiday_list.js"}
 
+# Payroll saves its journal entries as drafts, for Accounts to submit
+override_doctype_class = {"Payroll Entry": "centhr.overrides.payroll_entry.CentHRPayrollEntry"}
+
 doc_events = {
 	# Tells requesters when a workflow approves or rejects their document (CentHR Notifications page)
 	"*": {"on_change": "centhr.api.notifications.notify_workflow_change"},

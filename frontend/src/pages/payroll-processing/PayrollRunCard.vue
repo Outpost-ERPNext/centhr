@@ -76,6 +76,7 @@
 		<p v-else-if="run.status === 'Failed' && run.error_message" class="rounded-4 bg-ch-red-bg px-3 py-2 text-ch-red-ink">
 			{{ stripHtml(run.error_message) }}
 		</p>
+		<p v-else-if="request?.status === 'Requested'" class="text-ch-ink-3">Payment requested. The salaries are paid from the Payment Dashboard.</p>
 		<p v-else-if="request?.status === 'Pending Approval' && !request.can_decide" class="text-ch-amber-ink">
 			Waiting for Accounts to approve the payment request. The bank entry is made after that.
 		</p>

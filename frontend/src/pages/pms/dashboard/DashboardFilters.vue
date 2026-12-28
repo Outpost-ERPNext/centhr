@@ -26,12 +26,13 @@
 			/>
 			<Select v-else :model-value="filters.month" :options="MONTH_OPTIONS" size="sm" aria-label="Month" @update:model-value="set({ month: $event as string })" />
 		</div>
+		<Button v-if="narrowed" size="sm" variant="ghost" icon-left="lucide-x" label="Clear filters" @click="clear" />
 	</div>
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from "vue"
-import { Select } from "frappe-ui"
+import { computed, reactive, watch } from "vue"
+import { Button, Select } from "frappe-ui"
 import FilterLink from "@/components/FilterLink.vue"
 import FilterSelect from "@/components/FilterSelect.vue"
 import { getPmsFilterOptions, MONTHS, type DashboardFilters, type FilterOptions } from "@/data/pms"
@@ -66,4 +67,8 @@ function set(values: Partial<DashboardFilters>) {
 const setCompany = (company: string) => set({ company, department: "", designation: "", employee: "" })
 const setDepartment = (department: string) => set({ department, designation: "", employee: "" })
 const setDesignation = (designation: string) => set({ designation, employee: "" })
+
+// Clearing keeps the period: it is what the dashboard is about, not a filter on who is in it
+const narrowed = computed(() => Boolean(filters.value.company || filters.value.department || filters.value.designation || filters.value.employee))
+const clear = () => set({ company: "", department: "", designation: "", employee: "" })
 </script>

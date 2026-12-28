@@ -4,11 +4,18 @@
 		:type="clickable ? 'button' : undefined"
 		:aria-pressed="clickable ? active : undefined"
 		class="flex min-w-0 items-center gap-2.5 rounded-[8px] px-3 py-2 text-left transition-[filter,box-shadow]"
-		:class="[clickable ? 'hover:brightness-[0.97]' : '', active ? 'shadow-[inset_0_0_0_2px_var(--card-accent)]' : '']"
-		:style="{ background: palette.tint, '--card-accent': palette.accent }"
+		:class="[
+			clickable ? 'hover:brightness-[0.97]' : '',
+			active ? 'shadow-[inset_0_0_0_2px_var(--card-accent)]' : outlined ? 'shadow-[inset_0_0_0_1px_#e4e2ef]' : '',
+		]"
+		:style="{ background: outlined ? (active ? '#f4f3f8' : '#ffffff') : palette.tint, '--card-accent': palette.accent }"
 		@click="clickable && $emit('click')"
 	>
-		<span class="flex size-7 shrink-0 items-center justify-center rounded-[6px] text-white" :style="{ background: palette.accent }" aria-hidden="true">
+		<span
+			class="flex size-7 shrink-0 items-center justify-center rounded-[6px]"
+			:style="outlined ? { background: palette.tint, color: palette.accent } : { background: palette.accent, color: '#ffffff' }"
+			aria-hidden="true"
+		>
 			<span class="size-4" :class="icon || palette.icon" />
 		</span>
 		<span class="flex min-w-0 flex-1 flex-col">
@@ -23,7 +30,13 @@
 					{{ change >= 0 ? "↑" : "↓" }} {{ Math.abs(change).toFixed(1) }}%
 				</span>
 			</span>
-			<span class="truncate text-[15px] font-bold leading-[1.3] tabular-nums text-[#111827]" :title="loading ? undefined : `${value}`">{{ loading ? "—" : value }}</span>
+			<span
+				class="truncate text-[15px] font-bold leading-[1.3] tabular-nums"
+				:style="{ color: outlined ? STATUS_INK[tone || 'slate'] : '#111827' }"
+				:title="loading ? undefined : `${value}`"
+			>
+				{{ loading ? "—" : value }}
+			</span>
 			<span v-if="sub && !loading" class="truncate text-[11px] text-[#6b7280]" :title="sub">{{ sub }}</span>
 		</span>
 	</component>
@@ -52,6 +65,8 @@ const props = defineProps<{
 	/** Accepted for StatCard's sake; tinted cards are always compact. */
 	compact?: boolean
 	loading?: boolean
+	/** White with a lavender edge, the figure coloured by its tone: for a row of checks, such as the audit. */
+	outlined?: boolean
 }>()
 defineEmits<{ click: [] }>()
 
@@ -69,6 +84,17 @@ const PALETTE: Record<Color, { tint: string; accent: string; icon: string }> = {
 	purple: { ...PRIMARY, icon: "lucide-sparkles" },
 	teal: { ...PRIMARY, icon: "lucide-wallet" },
 	slate: { ...PRIMARY, icon: "lucide-hash" },
+}
+// An outlined card says pass or fail in its figure: green passes, amber needs a look, rose stops payroll
+const STATUS_INK: Record<Color, string> = {
+	green: "#2f855a",
+	amber: "#b7791f",
+	red: "#a3445f",
+	blue: "#4f4b72",
+	gray: "#6b7280",
+	purple: "#4f4b72",
+	teal: "#4f4b72",
+	slate: "#111827",
 }
 const palette = computed(() => PALETTE[props.color || props.tone || "slate"])
 </script>

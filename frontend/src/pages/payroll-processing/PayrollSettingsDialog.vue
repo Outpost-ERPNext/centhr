@@ -31,6 +31,18 @@
 				<p class="text-ch-ink-3">{{ cycleExample }} CentHR runs monthly pay cycles.</p>
 			</SettingsSection>
 
+			<SettingsSection title="Payroll cost center" icon="lucide-landmark">
+				<LinkField
+					v-model="costCenter"
+					doctype="Cost Center"
+					label="Default payroll cost center"
+					size="md"
+					:filters="{ company, is_group: 0 }"
+					:disabled="!settings.can_edit"
+				/>
+				<p class="text-ch-ink-3">Payroll of {{ company }} is booked to it. Without one, generating payroll asks for it.</p>
+			</SettingsSection>
+
 			<SettingsSection title="Advances and recovery" icon="lucide-hand-coins">
 				<template #aside>
 					<StatusBadge pill :tone="autoRecover ? 'green' : 'amber'" :status="autoRecover ? 'Enabled' : 'Disabled'" />
@@ -126,6 +138,7 @@
 import { computed, ref, watch } from "vue"
 import { Button, Dialog, FormControl, LoadingIndicator, MultiSelect, Switch, toast } from "frappe-ui"
 import StatusBadge from "@/components/StatusBadge.vue"
+import LinkField from "@/components/fields/LinkField.vue"
 import { api } from "@/data/api"
 import { clearPayrollCycles, cycleFor, cycleMonth } from "@/data/payroll"
 import { getPayrollSettings, savePayrollSettings, type PayrollSettings, type SiteSettings } from "@/data/payrollDashboard"
@@ -162,6 +175,7 @@ const startDay = ref<number | string>(1)
 const autoRecover = ref(false)
 const site = ref({} as SiteSettings)
 const submitterRoles = ref<string[]>([])
+const costCenter = ref("")
 const roleOptions = ref<{ label: string; value: string }[]>([])
 const saving = ref(false)
 const rulesOpen = ref(false)
@@ -174,6 +188,7 @@ watch(open, async (value) => {
 	autoRecover.value = !!settings.value.auto_recover_advances
 	site.value = { ...settings.value.site }
 	submitterRoles.value = [...settings.value.submitter_roles]
+	costCenter.value = settings.value.cost_center || ""
 	roleOptions.value = submitterRoles.value.map((role) => ({ label: role, value: role }))
 })
 
@@ -223,7 +238,14 @@ async function save() {
 	saving.value = true
 	try {
 		const rolesChanged = [...submitterRoles.value].sort().join("|") !== [...settings.value!.submitter_roles].sort().join("|")
-		await savePayrollSettings(props.company, day.value, autoRecover.value, site.value, rolesChanged ? submitterRoles.value : undefined)
+		await savePayrollSettings(
+			props.company,
+			day.value,
+			autoRecover.value,
+			site.value,
+			rolesChanged ? submitterRoles.value : undefined,
+			costCenter.value || null
+		)
 		clearPayrollCycles(props.company)
 		toast.success("Payroll settings saved")
 		open.value = false

@@ -208,7 +208,7 @@ export const voucherRoute = (voucher: Voucher) => `/desk/${voucher.voucher_type.
 /** A Payment Request Form: Accounts approves it before the bank entry is made. */
 export interface PaymentRequest {
 	name: string
-	status: "Pending Approval" | "Approved" | "Rejected" | "Paid"
+	status: "Requested" | "Pending Approval" | "Approved" | "Rejected" | "Paid"
 	amount: number
 	currency: string | null
 	payment_account: string | null
@@ -229,6 +229,7 @@ export interface PaymentRequest {
 	can_decide: boolean
 }
 export const REQUEST_TONES: Record<PaymentRequest["status"], Tone> = {
+	Requested: "blue",
 	"Pending Approval": "amber",
 	Approved: "blue",
 	Rejected: "red",
@@ -505,6 +506,8 @@ export interface PayrollSettings {
 	/** Roles that may submit salary slips (CentHr Settings); empty lets the Salary Slip permissions decide. */
 	submitter_roles: string[]
 	can_edit_submitter_roles: boolean
+	/** The cost centre the company's payroll is booked to (CentHr Settings). */
+	cost_center: string | null
 }
 /** The calculation rules of HRMS's Payroll Settings; they apply to every company of the site. */
 export interface SiteSettings {
@@ -514,14 +517,26 @@ export interface SiteSettings {
 	process_payroll_accounting_entry_based_on_employee: 0 | 1
 }
 export const getPayrollSettings = (company: string) => api<PayrollSettings>(`${METHOD}.get_payroll_settings`, { company })
-export const savePayrollSettings = (company: string, startDay: number, autoRecover: boolean, site?: SiteSettings, submitterRoles?: string[]) =>
+export const savePayrollSettings = (
+	company: string,
+	startDay: number,
+	autoRecover: boolean,
+	site?: SiteSettings,
+	submitterRoles?: string[],
+	costCenter?: string | null
+) =>
 	api<PayrollSettings>(`${METHOD}.save_payroll_settings`, {
 		company,
 		start_day: startDay,
 		auto_recover_advances: autoRecover ? 1 : 0,
 		site,
 		...(submitterRoles ? { submitter_roles: submitterRoles } : {}),
+		...(costCenter ? { cost_center: costCenter } : {}),
 	})
+export const getPayrollCostCenter = (company: string) =>
+	api<{ cost_center: string | null; can_edit: boolean }>(`${METHOD}.get_payroll_cost_center`, { company })
+export const setPayrollCostCenter = (company: string, costCenter: string) =>
+	api<null>(`${METHOD}.set_payroll_cost_center`, { company, cost_center: costCenter })
 
 /** What the dashboard opens on: the user's default company (or their only one) and whether they may submit salary slips. */
 export interface DashboardDefaults {
