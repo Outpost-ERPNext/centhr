@@ -129,9 +129,10 @@ import {
 	useColorScheme,
 } from "frappe-ui"
 import { can } from "@/data/permissions"
-import { logout, session } from "@/data/session"
+import { hasRole, logout, session } from "@/data/session"
 import { ORG_MASTERS } from "@/data/orgMaster"
 import { LEAVE_PAGES } from "@/data/leaves"
+import { REPORT_ROLES } from "@/data/reports"
 import { summary } from "@/data/notifications"
 import { readStorage, writeStorage } from "@/utils/storage"
 
@@ -163,6 +164,8 @@ interface NavItem {
 	doctypes?: string[]
 	/** Shown to every user; the page shows only what is the user's own. */
 	everyone?: boolean
+	/** Shown to users with one of these roles, where reading the DocType is not enough. */
+	roles?: string[]
 	/** Pages opened from this item's page, which have no sidebar item of their own. */
 	activeOn?: string[]
 	/** A sub-menu inside the group, expanded and collapsed in place. */
@@ -175,7 +178,7 @@ const groups: { label: string; items: NavItem[] }[] = [
 		items: [
 			{ label: "Employees", icon: "lucide-users", route: "/employees", doctype: "Employee" },
 			{
-				label: "Department Transfer",
+				label: "Transfer",
 				icon: "lucide-arrow-left-right",
 				route: "/department-transfers",
 				doctype: "Department Transfer",
@@ -268,6 +271,11 @@ const groups: { label: string; items: NavItem[] }[] = [
 			},
 		],
 	},
+	{
+		label: "Reports",
+		// Employees can read their own salary slips, so this goes by role
+		items: [{ label: "Reports", icon: "lucide-file-chart-column", route: "/reports", roles: REPORT_ROLES }],
+	},
 ]
 
 // Only modules the user can read; the server checks again on every request
@@ -279,6 +287,7 @@ const visibleGroups = computed(() =>
 				.map((item) => (item.children ? { ...item, children: item.children.filter((c) => can(c.doctype).read) } : item))
 				.filter((item) => {
 					if (item.everyone) return true
+					if (item.roles) return hasRole(...item.roles)
 					if (item.children) return item.children.length > 0
 					if (item.doctypes) return item.doctypes.some((d) => can(d).read)
 					return can(item.doctype!).read

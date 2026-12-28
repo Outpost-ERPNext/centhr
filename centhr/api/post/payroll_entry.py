@@ -13,16 +13,20 @@ from frappe.desk.doctype.notification_log.notification_log import enqueue_create
 from frappe.model import no_value_fields, table_fields
 from requests.adapters import HTTPAdapter, Retry
 
+from centhr.api.payroll_run import get_entry_department
+from centhr.payroll_dashboard.settings import get_payroll_accounts
+
 PAYROLL_ENTRY_ENDPOINT = "/api/resource/" + quote("Payroll Entry")
 EMPLOYEE_ENDPOINT = "/api/resource/Employee"
+DEPARTMENT_ENDPOINT = "/api/resource/Department"
 REQUEST_TIMEOUT = (10, 30)
 MAX_RETRIES = 2
 RESPONSE_LOG_LIMIT = 10000
-# Local names, employee filters (the employees table is sent instead) and the status fields the target sets
+# Local names, employee filters other than department (the employees table is sent instead)
+# and the status fields the target sets
 EXCLUDED_FIELDS = (
 	"amended_from",
 	"branch",
-	"department",
 	"designation",
 	"grade",
 	"project",
@@ -34,8 +38,17 @@ EXCLUDED_FIELDS = (
 )
 # Fetched from the employee by the target
 EXCLUDED_EMPLOYEE_FIELDS = ("department", "designation")
-# One payroll run of a company per period and posting date, so these find it on the target
-KEY_FIELDS = ("company", "payroll_frequency", "start_date", "end_date", "posting_date")
+# A payroll run makes one entry per payable account, currency and department, so these find it on the target
+KEY_FIELDS = (
+	"company",
+	"payroll_frequency",
+	"start_date",
+	"end_date",
+	"posting_date",
+	"payroll_payable_account",
+	"currency",
+	"department",
+)
 
 
 class CentHRSyncError(frappe.ValidationError):
@@ -88,6 +101,10 @@ def build_payload(doc) -> dict:
 		for fieldname in EXCLUDED_EMPLOYEE_FIELDS:
 			row.pop(fieldname, None)
 
+	# Both are mandatory on the target
+	payload["channel"] = payload.get("channel") or get_payroll_accounts(doc.company).channel or ""
+	payload["department"] = get_entry_department(doc)
+
 	# Submitting on the target creates draft Salary Slips there; they are never submitted from here
 	payload["docstatus"] = doc.docstatus
 	return frappe.parse_json(frappe.as_json(payload))
@@ -113,6 +130,8 @@ def sync_to_target(doc, payload: dict, target) -> None:
 	}
 
 	url = base_url + PAYROLL_ENTRY_ENDPOINT
+	department = get_target_department(doc, target, base_url, headers, payload["department"])
+	payload = {**payload, "department": department}
 	if find_target_payroll_entry(doc, target, url, headers, payload):
 		insert_log(
 			doc,
@@ -126,6 +145,44 @@ def sync_to_target(doc, payload: dict, target) -> None:
 
 	payload = {**payload, "employees": get_target_employee_rows(doc, target, base_url, headers, payload)}
 	send_request(doc, target, "POST", url, headers, json=payload)
+
+
+def find_target_department(doc, target, base_url: str, headers: dict, department: str | None) -> str | None:
+	"""The target's name of the department, None when it does not have it."""
+	if not department:
+		return ""
+
+	values = frappe.db.get_value("Department", department, ["department_name", "company"], as_dict=True)
+	# A department without a company, like "All Departments", has the same name everywhere
+	if not values or not values.company:
+		return department
+
+	# The target can keep a short code as the department_name, such as ACT for Accounts, under the same ID
+	for fieldname, value in (("name", department), ("department_name", values.department_name)):
+		data = send_request(
+			doc,
+			target,
+			"GET",
+			base_url + DEPARTMENT_ENDPOINT,
+			headers,
+			params={
+				"filters": json.dumps([[fieldname, "=", value], ["company", "=", values.company]]),
+				"fields": json.dumps(["name"]),
+				"limit_page_length": 1,
+			},
+		)
+		if data:
+			return data[0]["name"]
+	return None
+
+
+def get_target_department(doc, target, base_url: str, headers: dict, department: str | None) -> str:
+	target_department = find_target_department(doc, target, base_url, headers, department)
+	if target_department is None:
+		error = _("Department {0} does not exist in the target system").format(department)
+		insert_log(doc, target, status="Failed", error=error)
+		frappe.throw(error, exc=CentHRSyncError, title=_("CentHR Sync Failed"))
+	return target_department
 
 
 def get_target_employee_rows(doc, target, base_url: str, headers: dict, payload: dict) -> list[dict]:
@@ -146,12 +203,21 @@ def get_target_employee_rows(doc, target, base_url: str, headers: dict, payload:
 		base_url + EMPLOYEE_ENDPOINT,
 		headers,
 		params={
-			"filters": json.dumps([["employee_number", "in", sorted(set(employee_numbers.values()))]]),
+			# Employees migrated from the target keep its ID there and may have no employee_number
+			"or_filters": json.dumps(
+				[
+					["employee_number", "in", sorted(set(employee_numbers.values()))],
+					["name", "in", sorted(set(employee_numbers.values()))],
+				]
+			),
 			"fields": json.dumps(["name", "employee_number"]),
 			"limit_page_length": 0,
 		},
 	)
-	target_employees = {row["employee_number"]: row["name"] for row in data}
+	target_employees = {row["name"]: row["name"] for row in data if not row.get("employee_number")}
+	target_employees.update(
+		{row["employee_number"]: row["name"] for row in data if row.get("employee_number")}
+	)
 
 	missing = [
 		employee_numbers.get(e, e) for e in employees if employee_numbers.get(e, e) not in target_employees
@@ -167,6 +233,15 @@ def get_target_employee_rows(doc, target, base_url: str, headers: dict, payload:
 	]
 
 
+def get_key_filters(key: dict) -> list:
+	# Without a department it must not match the entry of another department
+	return [
+		[fieldname, "=", key[fieldname]] if key[fieldname] else [fieldname, "is", "not set"]
+		for fieldname in KEY_FIELDS
+		if fieldname in key
+	]
+
+
 def find_target_payroll_entry(doc, target, url: str, headers: dict, key: dict) -> dict | None:
 	data = send_request(
 		doc,
@@ -176,7 +251,7 @@ def find_target_payroll_entry(doc, target, url: str, headers: dict, key: dict) -
 		headers,
 		params={
 			"filters": json.dumps(
-				[[fieldname, "=", key[fieldname]] for fieldname in KEY_FIELDS] + [["docstatus", "!=", 2]]
+				get_key_filters(key) + [["docstatus", "!=", 2]]
 			),
 			"fields": json.dumps(["name", "docstatus"]),
 			"limit_page_length": 1,
@@ -286,10 +361,33 @@ def get_html_error(text: str) -> str:
 		return text[:500]
 
 	lines = [title.group(1).strip() if title else ""]
+	if "BrokenPipeError" in lines[0] and (hidden_error := get_hidden_error(text)):
+		lines.append(f"Caused by: {hidden_error}")
 	for filename, lineno, function, code in frames:
 		code = html.unescape(re.sub(r"<[^>]+>", "", code)).strip()
 		lines.append(f"{filename}:{lineno} in {function}: {code}")
 	return "\n".join(lines)
+
+
+def get_hidden_error(text: str) -> str | None:
+	"""The error the target was reporting when its console broke, from the page's plain text traceback."""
+	traceback = re.search(r'<textarea[^>]*name="code"[^>]*>(.*?)</textarea>', text, re.DOTALL)
+	if not traceback:
+		return None
+
+	before, divider, _after = html.unescape(traceback.group(1)).rpartition(
+		"During handling of the above exception"
+	)
+	if not divider:
+		return None
+
+	# The lines of a traceback are indented; the exception that ends it is not
+	last_traceback = before.rpartition("Traceback (most recent call last):")[2]
+	exception = re.search(r"^[\w.]+(?:: .*)?$", last_traceback, re.DOTALL | re.MULTILINE)
+	if not exception:
+		return None
+	message = re.sub(r"<br\s*/?>", " ", exception.group())
+	return " ".join(re.sub(r"<[^>]+>", "", message).split())
 
 
 def insert_log(doc, target, status: str, error: str | None = None, **fields) -> None:

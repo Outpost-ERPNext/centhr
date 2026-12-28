@@ -37,7 +37,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Doctype",
-   "options": "\nAccount\nCost Center\nDepartment\nDesignation\nEmployment Type\nEmployee Grade\nBranch\nTerritory\nChannel\nHoliday List\nHoliday List Assignment\nEmployee Health Insurance\nEmployee\nLeave Application\nLeave Allocation\nLeave Policy\nLeave Policy Assignment\nLeave Type\nAttendance\nShift\nShift Type\nEmployee Checkin\nSalary Component\nSalary Structure\nSalary Structure Assignment\nAdditional Salary\nPayroll Entry\nSalary Slip\nEmployee Advance\nExpense Claim\nPayment Entry\nKPI UOM\nPMS Question Trait\nPMS Question\nPMS Settings\nPMS Employee Relationship\nKPI Template\nKPI Result\nPMS 360 Degree\nPMS Questionnaire\nPMS Form Allocation\nPMS Question Form\nPMS Score Sheet\nStatutory Obligation",
+   "options": "\nAccount\nCost Center\nDepartment\nDesignation\nEmployment Type\nEmployee Grade\nBranch\nTerritory\nChannel\nHoliday List\nHoliday List Assignment\nEmployee Health Insurance\nEmployee\nLeave Application\nLeave Allocation\nLeave Policy\nLeave Policy Assignment\nLeave Type\nAttendance\nShift\nShift Type\nEmployee Checkin\nSalary Component\nSalary Structure\nSalary Structure Assignment\nAdditional Salary\nPayroll Entry\nSalary Slip\nEmployee Advance\nExpense Claim\nPayment Entry\nJournal Entry\nKPI UOM\nPMS Question Trait\nPMS Question\nPMS Settings\nPMS Employee Relationship\nKPI Template\nKPI Result\nPMS 360 Degree\nPMS Questionnaire\nPMS Form Allocation\nPMS Question Form\nPMS Score Sheet\nStatutory Obligation",
    "sort_options": 1
   },
   {

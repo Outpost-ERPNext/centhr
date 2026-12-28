@@ -19,6 +19,8 @@ import { can, type Permissions } from "./permissions"
 import { listRouteFor } from "@/utils/routes"
 
 interface Options {
+	/** Name shown to users in headings, messages and dialogs, when it differs from the DocType. */
+	label?: string
 	/** Values for a new document, on top of the meta defaults (e.g. from the query string). */
 	defaults?: () => Record<string, any>
 	/** Called after a document loads or is created, to fetch page-specific extras. */
@@ -35,6 +37,7 @@ interface Options {
 export function useDocPage(doctype: string, name: string | null | undefined, options: Options = {}) {
 	const router = useRouter()
 	const route = useRoute()
+	const label = options.label || doctype
 
 	const doc = ref<Record<string, any>>({})
 	const docinfo = shallowRef<DocInfo | null>(null)
@@ -120,7 +123,7 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 		busy.value = "save"
 		try {
 			const saved = isNew ? await insertDoc(doc.value) : await saveDoc(doc.value)
-			toast.success(isNew ? `${doctype} created` : "Changes saved")
+			toast.success(isNew ? `${label} created` : "Changes saved")
 			editing.value = false
 			if (isNew) {
 				await router.replace(`${listRouteFor(doctype)}/${encodeURIComponent(saved.name)}`)
@@ -136,14 +139,14 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 
 	function submit(confirmMessage?: string, values: Record<string, any> = {}) {
 		dialog.confirm({
-			title: `Submit ${doctype}`,
+			title: `Submit ${label}`,
 			message: confirmMessage || "Submitted records can no longer be edited. Continue?",
 			confirmLabel: "Submit",
 			onConfirm: async () => {
 				busy.value = "submit"
 				try {
 					await submitDoc({ ...doc.value, ...values })
-					toast.success(`${doctype} submitted`)
+					toast.success(`${label} submitted`)
 					await reload()
 				} finally {
 					busy.value = null
@@ -154,7 +157,7 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 
 	function cancel() {
 		dialog.confirm({
-			title: `Cancel ${doctype}`,
+			title: `Cancel ${label}`,
 			message: "Cancelling reverses this record's effects and cannot be undone. Continue?",
 			confirmLabel: "Cancel record",
 			cancelLabel: "Keep",
@@ -163,7 +166,7 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 				busy.value = "cancel"
 				try {
 					await cancelDoc(doctype, doc.value.name)
-					toast.success(`${doctype} cancelled`)
+					toast.success(`${label} cancelled`)
 					await reload()
 				} finally {
 					busy.value = null
@@ -174,7 +177,7 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 
 	function remove() {
 		dialog.confirm({
-			title: `Delete ${doctype}`,
+			title: `Delete ${label}`,
 			message: `Delete ${doc.value.name}? This cannot be undone.`,
 			confirmLabel: "Delete",
 			theme: "red",
@@ -182,7 +185,7 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 				busy.value = "delete"
 				try {
 					await deleteDoc(doctype, doc.value.name)
-					toast.success(`${doctype} deleted`)
+					toast.success(`${label} deleted`)
 					await router.push(listRouteFor(doctype) || "/")
 				} finally {
 					busy.value = null
@@ -194,6 +197,7 @@ export function useDocPage(doctype: string, name: string | null | undefined, opt
 	load()
 
 	return {
+		label,
 		doc,
 		docinfo,
 		permissions,

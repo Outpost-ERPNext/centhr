@@ -60,6 +60,7 @@ def make_department(company: str, name: str) -> str:
 				"department_name": name,
 				"company": company,
 				"parent_department": parent,
+				"head_of_department": "Administrator",
 			}
 		)
 		.insert()

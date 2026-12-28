@@ -2,7 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router"
 import { isLoggedIn, loadUser } from "@/data/session"
 import { loadPermissions } from "@/data/permissions"
 
-export const APP_DOCTYPES = ["Employee", "Leave Application", "Leave Allocation", "Leave Type", "Leave Policy", "Leave Policy Assignment", "Leave Period", "Attendance", "Attendance Request", "Employee Checkin", "Shift Type", "Shift Assignment", "Shift Assignment Tool", "Holiday List", "Department", "Employee Grade", "Designation", "Cost Center", "Channel", "Employment Type", "Gender", "Salary Structure Assignment", "Payroll Entry", "Salary Slip", "Salary Component", "Salary Structure", "Bulk Salary Structure Assignment", "Employee Advance", "Expense Claim", "IOU and Loans", "PMS Settings", "PMS Question", "PMS Question Trait", "KPI UOM", "KPI Template", "KPI Result", "PMS Employee Relationship", "PMS 360 Degree", "PMS Questionnaire", "PMS Form Allocation", "PMS Score Sheet"]
+export const APP_DOCTYPES = ["Employee", "Department Transfer", "Leave Application", "Leave Allocation", "Leave Type", "Leave Policy", "Leave Policy Assignment", "Leave Period", "Attendance", "Attendance Request", "Employee Checkin", "Shift Type", "Shift Assignment", "Shift Assignment Tool", "Holiday List", "Department", "Employee Grade", "Designation", "Cost Center", "Channel", "Employment Type", "Gender", "Salary Structure Assignment", "Payroll Entry", "Salary Slip", "Salary Component", "Salary Structure", "Bulk Salary Structure Assignment", "Employee Advance", "Expense Claim", "IOU and Loans", "PMS Settings", "PMS Question", "PMS Question Trait", "KPI UOM", "KPI Template", "KPI Result", "PMS Employee Relationship", "PMS 360 Degree", "PMS Questionnaire", "PMS Form Allocation", "PMS Score Sheet"]
 
 /** List, new and detail routes for one DocType page set. */
 function docRoutes(path: string, name: string, list: () => Promise<any>, detail: () => Promise<any>) {
@@ -283,6 +283,13 @@ const routes: RouteRecordRaw[] = [
 				() => import("@/pages/pms/kpi-uoms/KpiUomList.vue"),
 				() => import("@/pages/pms/kpi-uoms/KpiUomDetail.vue")
 			),
+			{ path: "reports", name: "Reports", component: () => import("@/pages/reports/Reports.vue") },
+			{
+				path: "reports/employee-leave-balance",
+				name: "EmployeeLeaveBalance",
+				component: () => import("@/pages/reports/EmployeeLeaveBalance.vue"),
+			},
+			{ path: "reports/salary-register", name: "SalaryRegister", component: () => import("@/pages/reports/SalaryRegister.vue") },
 		] as RouteRecordRaw[],
 	},
 	{ path: "/:pathMatch(.*)*", redirect: "/" },

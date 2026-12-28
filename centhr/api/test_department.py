@@ -81,7 +81,13 @@ class IntegrationTestDepartmentSync(IntegrationTestCase):
 		if name:
 			return frappe.get_doc("Department", name)
 		return frappe.get_doc(
-			{"doctype": "Department", "department_name": department_name, "company": TEST_COMPANY, **values}
+			{
+				"doctype": "Department",
+				"department_name": department_name,
+				"company": TEST_COMPANY,
+				"head_of_department": "Administrator",
+				**values,
+			}
 		).insert()
 
 	def sync(self, site: FakeSite):

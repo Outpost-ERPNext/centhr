@@ -105,7 +105,7 @@ interface GenerateNotes {
 	attendance_marked: number
 }
 
-/** A batch can get more than one entry: one per payroll payable account and currency. `runs` names them all. */
+/** A batch can get more than one entry: one per payroll payable account, currency and department. `runs` names them all. */
 export function generatePayroll(company: string, from: string, to: string, batch: PayrollBatch, costCenter?: string) {
 	return api<PayrollRun & GenerateNotes & { runs: string[] }>("centhr.api.payroll.generate_payroll", {
 		company,

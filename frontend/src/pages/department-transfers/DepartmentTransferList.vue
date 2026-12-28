@@ -1,5 +1,5 @@
 <template>
-	<PageHeader :crumbs="[{ label: 'Employees', route: '/employees' }, { label: 'Department Transfer' }]">
+	<PageHeader :crumbs="[{ label: 'Employees', route: '/employees' }, { label: 'Transfer' }]">
 		<template #actions>
 			<Button
 				v-if="can('Department Transfer').create"
@@ -52,7 +52,7 @@
 		:sort-order="list.state.sortOrder"
 		:show-clear="hasFilters"
 		empty-icon="lucide-arrow-left-right"
-		:empty-message="hasFilters ? 'No transfers match these filters' : 'No department transfers yet'"
+		:empty-message="hasFilters ? 'No transfers match these filters' : 'No transfers yet'"
 		mobile-aside="status"
 		min-width="860px"
 		@sort="list.toggleSort"
@@ -66,16 +66,24 @@
 			</div>
 		</template>
 		<template #cell-new_department="{ row }">
-			<div class="truncate">
-				<span class="text-ch-ink-3">{{ row.old_department || "—" }}</span>
-				<span class="mx-1 text-ch-ink-3">→</span>
-				<span class="text-ch-ink">{{ row.new_department }}</span>
+			<div class="min-w-0">
+				<div class="truncate">
+					<span class="text-ch-ink-3">{{ row.old_department || "—" }}</span>
+					<span class="mx-1 text-ch-ink-3">→</span>
+					<span class="text-ch-ink">{{ row.new_department }}</span>
+				</div>
+				<div v-if="row.new_designation" class="truncate text-[12px] text-ch-ink-3">
+					{{ row.old_designation || "—" }} → {{ row.new_designation }}
+				</div>
+				<div v-else-if="row.old_designation" class="truncate text-[12px] text-ch-ink-3">
+					{{ row.old_designation }}
+				</div>
 			</div>
 		</template>
 		<template #cell-status="{ row }">
 			<StatusBadge
-				:doctype="row.docstatus === 1 ? 'Department Transfer' : undefined"
-				:status="row.docstatus === 1 ? row.status : docstatusLabel(row.docstatus)"
+				doctype="Department Transfer"
+				:status="row.docstatus === 2 ? 'Cancelled' : row.workflow_state || row.status"
 			/>
 		</template>
 	</DataTable>
@@ -98,7 +106,6 @@ import { useDocList, type Filter } from "@/data/list"
 import { loadMeta } from "@/data/meta"
 import { can } from "@/data/permissions"
 import { formatDateShort } from "@/utils/format"
-import { docstatusLabel } from "@/utils/status"
 
 const router = useRouter()
 loadMeta("Department Transfer")
@@ -113,7 +120,10 @@ const list = useDocList({
 		"company",
 		"old_department",
 		"new_department",
+		"old_designation",
+		"new_designation",
 		"status",
+		"workflow_state",
 		"creation",
 	],
 	searchFields: ["employee_name", "employee", "name"],
@@ -148,6 +158,6 @@ const columns: Column[] = [
 		hideOnMobile: true,
 		format: (v: any) => formatDateShort(v),
 	},
-	{ key: "status", label: "Status", width: "minmax(100px,0.9fr)" },
+	{ key: "status", label: "Status", width: "minmax(170px,1fr)" },
 ]
 </script>

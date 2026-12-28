@@ -112,6 +112,8 @@ after_install = [
 	"centhr.customization.employee_advance_workflow.setup_employee_advance_approval",
 	"centhr.iou.setup.setup_iou",
 	"centhr.customization.holiday_list.create_custom_fields",
+	"centhr.customization.department.create_custom_fields",
+	"centhr.customization.department_transfer.setup_department_transfer_approval",
 	"centhr.pms.company_access.create_super_hr_role",
 	"centhr.pms.company_access.grant_reference_access",
 ]
@@ -129,9 +131,12 @@ after_migrate = [
 	"centhr.customization.employee_advance_workflow.setup_employee_advance_approval",
 	"centhr.iou.setup.setup_iou",
 	"centhr.customization.holiday_list.create_custom_fields",
+	"centhr.customization.department.create_custom_fields",
+	"centhr.customization.department_transfer.setup_department_transfer_approval",
 	"centhr.api.migrate.registry.ensure_standard_rows",
 	"centhr.pms.company_access.create_super_hr_role",
 	"centhr.pms.company_access.grant_reference_access",
+	"centhr.customization.workspace_sidebar.add_department_transfer",
 ]
 
 # Uninstallation
@@ -141,6 +146,7 @@ after_migrate = [
 after_uninstall = [
 	"centhr.customization.employee.delete_custom_fields",
 	"centhr.customization.holiday_list.delete_custom_fields",
+	"centhr.customization.department.delete_custom_fields",
 	"centhr.customization.leave_type.delete_custom_fields",
 	"centhr.customization.leave_policy.delete_custom_fields",
 	"centhr.customization.employee_advance.delete_custom_fields",
@@ -241,6 +247,7 @@ doc_events = {
 		],
 	},
 	"Department": {
+		"before_validate": "centhr.customization.department.allow_default_departments",
 		"after_insert": "centhr.api.department.enqueue_department_sync",
 		"on_update": "centhr.api.department.enqueue_department_update",
 		"on_trash": "centhr.api.department.enqueue_department_delete",
@@ -356,7 +363,12 @@ doc_events = {
 	# The PMS DocTypes are added below, see PMS_SYNC_EVENTS
 	# A payment request is Paid once the bank entry made for it is submitted
 	"Journal Entry": {
-		"on_submit": "centhr.centhr.doctype.payment_request_form.payment_request_form.follow_bank_entry",
+		# Payroll accrual entries are drafts here, and are made as drafts on the entity sites right away
+		"after_insert": "centhr.api.post.journal_entry.enqueue_journal_entry_sync",
+		"on_submit": [
+			"centhr.centhr.doctype.payment_request_form.payment_request_form.follow_bank_entry",
+			"centhr.api.post.journal_entry.enqueue_journal_entry_sync",
+		],
 		"on_cancel": "centhr.centhr.doctype.payment_request_form.payment_request_form.follow_bank_entry",
 		"on_trash": "centhr.centhr.doctype.payment_request_form.payment_request_form.follow_bank_entry",
 	},

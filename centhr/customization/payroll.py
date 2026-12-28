@@ -3,6 +3,8 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+SALARY_SLIP_SERIES = "SAL-.#####"
+
 CUSTOM_FIELDS = {
 	"Company": [
 		{
@@ -77,6 +79,16 @@ def create_custom_fields():
 		"mandatory_depends_on",
 		"eval:!doc.custom_no_line_manager",
 		"Data",
+		validate_fields_for_doctype=False,
+	)
+	# HRMS names salary slips "Sal Slip/<employee>/#####" unless this property is set
+	make_property_setter(
+		"Salary Slip",
+		None,
+		"autoname",
+		SALARY_SLIP_SERIES,
+		"Data",
+		for_doctype=True,
 		validate_fields_for_doctype=False,
 	)
 

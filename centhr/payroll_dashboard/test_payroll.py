@@ -39,6 +39,10 @@ class PayrollTestCase(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.company = frappe.get_all("Company", pluck="name", order_by="creation asc", limit=1)[0]
+		# Real staff would be paid too; inactive only until the class is rolled back
+		frappe.db.set_value(
+			"Employee", {"company": cls.company, "status": "Active"}, "status", "Inactive", update_modified=False
+		)
 		get_fiscal_year_2031()
 		cls.payable = set_up_company(cls.company)
 		make_structure(cls.company)
@@ -732,6 +736,31 @@ class TestCompanyPayrollAccounts(PayrollTestCase):
 		)
 		self.assertEqual({(line.account, line.docstatus) for line in lines}, {(payable, 0)})
 
+	def test_each_department_gets_its_own_entry(self):
+		department = make_department(self.company, "_Test CentHR Payroll Books")
+		moved, *others = self.staff
+		self.addCleanup(frappe.db.set_value, "Employee", moved.name, "department", others[0].department)
+		frappe.db.set_value("Employee", moved.name, "department", department)
+
+		names = PayrollGenerator(self.company, "2031-04-01", "2031-04-30").generate()
+
+		entries = {entry.department: entry for entry in (frappe.get_doc("Payroll Entry", n) for n in names)}
+		self.assertEqual((len(names), set(entries)), (2, {department, others[0].department}))
+		self.assertEqual({row.employee for row in entries[department].employees}, {moved.name})
+		self.assertEqual(
+			{row.employee for row in entries[others[0].department].employees}, {e.name for e in others}
+		)
+
+	def test_employees_without_a_department_stop_the_run(self):
+		employee = self.staff[0]
+		self.addCleanup(frappe.db.set_value, "Employee", employee.name, "department", employee.department)
+		frappe.db.set_value("Employee", employee.name, "department", None)
+		before = frappe.db.count("Payroll Entry")
+
+		with self.assertRaisesRegex(frappe.ValidationError, f"Set the department.*{employee.name}"):
+			PayrollGenerator(self.company, "2031-05-01", "2031-05-31").generate()
+		self.assertEqual(frappe.db.count("Payroll Entry"), before)
+
 	def test_company_accounts_must_fit_payroll(self):
 		expense = frappe.db.get_value("Account", {"company": self.company, "root_type": "Expense", "is_group": 0})
 		for wrong in ({"payroll_payable_account": self.bank}, {"payment_account": expense}):
@@ -820,6 +849,16 @@ def set_up_company(company: str) -> str:
 		{"default_payroll_payable_account": payable, "default_holiday_list": holidays.name},
 	)
 	frappe.clear_document_cache("Company", company)
+	# HRMS reads the company's holidays from its assignment
+	frappe.get_doc(
+		{
+			"doctype": "Holiday List Assignment",
+			"applicable_for": "Company",
+			"assigned_to": company,
+			"holiday_list": holidays.name,
+			"from_date": "2031-01-01",
+		}
+	).insert().submit()
 	map_payroll_cost_center(company)
 	return payable
 

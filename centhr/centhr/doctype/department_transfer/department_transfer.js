@@ -15,7 +15,7 @@ frappe.ui.form.on("Department Transfer", {
 
 	company(frm) {
 		// The employee and departments may belong to the previous company
-		for (const field of ["employee", "employee_name", "old_department", "new_department"]) {
+		for (const field of ["employee", "employee_name", "old_department", "old_designation", "new_department"]) {
 			if (frm.doc[field]) frm.set_value(field, null);
 		}
 	},

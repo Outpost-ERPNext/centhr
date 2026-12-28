@@ -156,7 +156,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ change: [fieldname: string, value: any] }>()
 
-const doctypeLabel = computed(() => props.doctype)
+const doctypeLabel = computed(() => props.page.label)
 const listRoute = computed(() => listRouteFor(props.doctype) || "/")
 
 const crumbs = computed(() => [

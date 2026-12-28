@@ -167,6 +167,14 @@ class TestAuditEmployees(PayrollTestCase):
 
 	def test_hold_after_the_entry_is_filled_is_released_by_the_entry(self):
 		held = make_paid_employee(self.company, "AuHoldRun", None, self.payable).name
+		# Payroll needs a department for everyone it pays, also for those the other tests made
+		without = frappe.get_all(
+			"Employee",
+			{"company": self.company, "status": "Active", "department": ["is", "not set"]},
+			pluck="name",
+		)
+		frappe.db.set_value("Employee", {"name": ["in", without]}, "department", self.staff[0].department)
+		self.addCleanup(frappe.db.set_value, "Employee", {"name": ["in", without]}, "department", None)
 		may = Scope.make("2031-05-01", "2031-05-31", self.company)
 		entry = PayrollGenerator(self.company, "2031-05-01", "2031-05-31", "Regular").run()
 

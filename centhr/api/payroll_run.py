@@ -30,7 +30,8 @@ class PayrollGenerator:
 	company's confidential batches for the employees on its salary structures.
 
 	HRMS pays an employee from the entry whose payroll payable account and currency match their salary
-	structure assignment, so a batch gets one entry per account and currency its employees are paid in.
+	structure assignment, and an entry names one department. So a batch gets one entry per account, currency
+	and department of its employees; employees without a department stop the batch.
 	Generating a batch again pays only those who are not paid yet: employees without a salary slip in the
 	period who are on no payroll entry of it, such as someone who joined or was assigned a structure late."""
 
@@ -52,17 +53,17 @@ class PayrollGenerator:
 		self.assignments: dict[str, frappe._dict] = {}
 
 	def run(self) -> str:
-		"""The batch's entry; for a batch paid in more than one account or currency, the first of them."""
+		"""The batch's entry; for a batch with more than one account, currency or department, the first."""
 		return self.generate()[0]
 
 	def generate(self) -> list[str]:
-		"""Creates, fills and submits one entry per payroll payable account and currency. Returns their names.
+		"""Creates, fills and submits one entry per payable account, currency and department. Returns their names.
 		When an entry fails after others were made, the error names those made before it."""
 		names = []
-		for account, currency in self.get_pay_groups():
+		for account, currency, department in self.get_entry_groups():
 			frappe.db.savepoint(SAVEPOINT)
 			try:
-				names.append(self.make_group_entry(account, currency))
+				names.append(self.make_group_entry(account, currency, department))
 			except NobodyToPay:
 				frappe.db.rollback(save_point=SAVEPOINT)
 				frappe.clear_messages()
@@ -91,13 +92,43 @@ class PayrollGenerator:
 			)
 		return names
 
-	def make_group_entry(self, account: str, currency: str) -> str:
+	def get_entry_groups(self) -> list[tuple[str, str, str]]:
+		"""The (payroll payable account, currency, department) of each entry the batch needs."""
+		groups = []
+		missing = []
+		for account, currency in self.get_pay_groups():
+			waiting = self.get_waiting_employees(account, currency)
+			missing += [row for row in waiting if not row.department]
+			departments = sorted({row.department for row in waiting if row.department})
+			groups += [(account, currency, department) for department in departments]
+		if missing:
+			frappe.throw(
+				_("Payroll is booked by department. Set the department of these employees first: {0}").format(
+					", ".join(f"{row.employee_name} ({row.employee})" for row in missing)
+				),
+				title=_("Department Missing"),
+			)
+		return groups
+
+	def get_waiting_employees(self, account: str, currency: str) -> list:
+		"""The batch's employees HRMS would pay from this account and currency, of every department."""
+		entry = self.make_entry(account, currency)
+		try:
+			entry.fill_employee_details()
+			self.keep_batch_employees(entry, (account, currency))
+		except (frappe.ValidationError, NobodyToPay):
+			# HRMS found nobody, or they are all paid already
+			frappe.clear_messages()
+			return []
+		return entry.employees
+
+	def make_group_entry(self, account: str, currency: str, department: str) -> str:
 		# Insert first, as Desk does: the employee query reads defaults that insert sets
-		entry = self.make_entry(account, currency).insert()
+		entry = self.make_entry(account, currency, department).insert()
 		try:
 			entry.fill_employee_details()
 		except frappe.ValidationError:
-			# HRMS found nobody paid from this account in this currency
+			# HRMS found nobody of the department paid from this account in this currency
 			raise NobodyToPay from None
 		self.keep_batch_employees(entry, (account, currency))
 		self.set_payable_account(entry)
@@ -122,12 +153,14 @@ class PayrollGenerator:
 		if self.accounts.payroll_payable_account and entry.payroll_payable_account == default:
 			entry.payroll_payable_account = self.accounts.payroll_payable_account
 
-	def make_entry(self, account: str | None = None, currency: str | None = None):
+	def make_entry(
+		self, account: str | None = None, currency: str | None = None, department: str | None = None
+	):
 		defaults = self.get_company_defaults()
 		currency = currency or defaults.default_currency
-		return frappe.get_doc(
+		# With its defaults, which the employee query reads
+		return frappe.new_doc("Payroll Entry").update(
 			{
-				"doctype": "Payroll Entry",
 				"company": self.company,
 				"centhr_batch": self.batch,
 				# The accrual is booked at the end of the period it pays for
@@ -140,6 +173,8 @@ class PayrollGenerator:
 				"payroll_payable_account": account or defaults.default_payroll_payable_account,
 				"cost_center": self.cost_center,
 				"channel": self.accounts.channel,
+				# HRMS lists only the employees of the department
+				"department": department,
 				"payment_account": self.accounts.payment_account or defaults.default_bank_account,
 			}
 		)
@@ -306,6 +341,18 @@ def get_cost_center(company: str, chosen: str | None = None) -> str:
 	return cost_center
 
 
+def get_entry_department(doc) -> str:
+	"""The department of a payroll entry; one made without it takes the department all its employees share."""
+	if doc.department or not doc.employees:
+		return doc.department or ""
+	departments = set(
+		frappe.get_all(
+			"Employee", filters={"name": ["in", [row.employee for row in doc.employees]]}, pluck="department"
+		)
+	)
+	return (departments.pop() or "") if len(departments) == 1 else ""
+
+
 def check_slips_made(entry: str) -> None:
 	"""For 30 employees or fewer HRMS makes the salary slips while the entry is submitted. When a slip
 	fails, HRMS rolls back everything not yet committed, the entry with it, and commits its error log;
@@ -348,7 +395,7 @@ def rollback_to(savepoint: str) -> None:
 
 
 class NobodyToPay(Exception):
-	"""No employee of the batch is left for an entry of one account and currency."""
+	"""No employee of the batch is left for an entry of one account, currency and department."""
 
 
 class NobodyWaitingError(frappe.ValidationError):

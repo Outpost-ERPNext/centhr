@@ -14,6 +14,9 @@ from frappe.utils import strip_html
 
 MISSING_FIELDS_RE = re.compile(r"Missing fields required by the target system: (.+)")
 EMPLOYEE_NOT_SYNCED_RE = re.compile(r"Employee (.+?) is not synced to the target system")
+HIDDEN_ERROR_RE = re.compile(r"^Caused by: [\w.]+: (.+)$", re.MULTILINE)
+MANDATORY_ERROR_RE = re.compile(r"^\[([^,\]]+), [^\]]+\]: ([\w, ]+)$")
+TRACEBACK_FRAME_RE = re.compile(r"^\S+:\d+ in (\S+): ", re.MULTILINE)
 PYTHON_ERROR_RE = re.compile(r"^(\w+(?:Error|Exception)): (.+)", re.DOTALL)
 
 
@@ -56,6 +59,8 @@ def get_http_error(log, error: str, server_message: str | None) -> str | None:
 
 	host = get_host(log.endpoint)
 	if "BrokenPipeError" in error or "BrokenPipeError" in (log.api_response or ""):
+		if message := get_hidden_error(log, error):
+			return message
 		return _(
 			"The CentHR server at {0} crashed while it handled the request (broken pipe). "
 			"This is a problem on the CentHR server and is usually temporary. Resync to try again."
@@ -81,6 +86,27 @@ def get_http_error(log, error: str, server_message: str | None) -> str | None:
 			host, status
 		)
 	return _("CentHR sent an unexpected reply (HTTP {0}). {1}").format(status, server_message or "").strip()
+
+
+def get_hidden_error(log, error: str) -> str | None:
+	"""A CentHR server without a console crashes while it reports an error, which hides that error."""
+	functions = TRACEBACK_FRAME_RE.findall(error)
+	rejected = "throw" in functions
+	if match := HIDDEN_ERROR_RE.search(error):
+		if mandatory := MANDATORY_ERROR_RE.match(match[1]):
+			labels = [get_label(mandatory[1], fieldname.strip()) for fieldname in mandatory[2].split(",")]
+			return _("CentHR requires these fields of the {0}, but they were sent empty: {1}.").format(
+				_(mandatory[1]), ", ".join(labels)
+			)
+		if rejected:
+			return _("CentHR rejected the {0}: {1}").format(log.doctypes, match[1])
+		return _("The CentHR server had an error: {0}").format(match[1])
+	if rejected:
+		check = functions[max(functions.index("throw") - 1, 0)]
+		return _(
+			"CentHR rejected the {0} in its check {1}, but the reason was lost because the CentHR server "
+			"crashed while reporting it. Resyncing alone will not fix this. Check the {0} on CentHR first."
+		).format(log.doctypes, check)
 
 
 def get_sync_error(log, error: str, server_message: str | None) -> str | None:

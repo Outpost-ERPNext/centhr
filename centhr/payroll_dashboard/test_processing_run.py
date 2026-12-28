@@ -160,16 +160,17 @@ class TestProcessingRun(PayrollTestCase):
 		real = PayrollGenerator.make_group_entry
 		made = []
 
-		def second_fails(generator, account, currency):
+		def second_fails(generator, account, currency, department):
 			if made:
 				frappe.throw("No exchange rate")
-			made.append(real(generator, account, currency))
+			made.append(real(generator, account, currency, department))
 			return made[-1]
 
 		currency = frappe.get_cached_value("Company", self.company, "default_currency")
-		groups = [(self.payable, currency), ("_Test Another Payable", currency)]
+		department = self.staff[0].department
+		groups = [(self.payable, currency, department), ("_Test Another Payable", currency, department)]
 		with (
-			patch.object(PayrollGenerator, "get_pay_groups", return_value=groups),
+			patch.object(PayrollGenerator, "get_entry_groups", return_value=groups),
 			patch.object(PayrollGenerator, "make_group_entry", second_fails),
 		):
 			outcome = generate_payroll_batches(self.company, *FEB)["outcomes"][0]

@@ -276,10 +276,10 @@ const waiting = computed(() => {
 	for (const r of waitingRows.value) counts[batchOf(r)] = (counts[batchOf(r)] || 0) + 1
 	return counts
 })
-/** How many payroll entries a batch gets: one per payroll payable account and currency of its employees. */
+/** How many payroll entries a batch gets: one per payroll payable account, currency and department of its employees. */
 const entriesFor = (batch: PayrollBatch) => {
 	const groups = data.value?.pay_groups || {}
-	return new Set(waitingRows.value.filter((r) => batchOf(r) === batch).map((r) => groups[r.name] || "")).size
+	return new Set(waitingRows.value.filter((r) => batchOf(r) === batch).map((r) => `${groups[r.name] || ""}|${r.department || ""}`)).size
 }
 const eligible = computed(() => waiting.value.Regular || 0)
 // Employees who left in the cycle are paid in their own batch

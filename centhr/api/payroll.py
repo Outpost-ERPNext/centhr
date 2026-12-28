@@ -39,7 +39,7 @@ def generate_payroll(
 ) -> dict:
 	"""Creates and submits the monthly Payroll Entries of a batch for the period: the Regular batch, the
 	Exited batch for employees who left in it, or a confidential batch. A batch gets one entry per payroll
-	payable account and currency its employees are paid in. On submit, HRMS creates the draft salary slips
+	payable account, currency and department of its employees. On submit, HRMS creates the draft salary slips
 	(in a background job for more than 30 employees).
 
 	First, employees on an auto-attendance salary structure are marked Present on their unmarked days, and

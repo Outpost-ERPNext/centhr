@@ -11,7 +11,11 @@
   "employee",
   "employee_name",
   "old_department",
+  "old_department_head",
   "new_department",
+  "new_department_head",
+  "old_designation",
+  "new_designation",
   "naming_series",
   "amended_from",
   "status"
@@ -54,6 +58,22 @@
    "reqd": 1
   },
   {
+   "fetch_from": "employee.designation",
+   "fieldname": "old_designation",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Old Designation",
+   "options": "Designation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "new_designation",
+   "fieldtype": "Link",
+   "label": "New Designation",
+   "options": "Designation",
+   "reqd": 1
+  },
+  {
    "fieldname": "company",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -86,15 +106,33 @@
    "in_standard_filter": 1,
    "label": "Status",
    "options": "Pending\nApproved\nRejected",
+   "read_only": 1,
    "reqd": 1
+  },
+  {
+   "description": "Head of the current department, who approves this transfer first.",
+   "fieldname": "old_department_head",
+   "fieldtype": "Link",
+   "label": "Old Department Head",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "description": "Head of the new department, who approves this transfer second.",
+   "fieldname": "new_department_head",
+   "fieldtype": "Link",
+   "label": "New Department Head",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
- "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-11 19:44:53.218245",
+ "modified": "2026-12-29 03:46:50.898213",
  "modified_by": "Administrator",
  "module": "centhr",
  "name": "Department Transfer",
