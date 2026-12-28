@@ -24,20 +24,26 @@
 			</span>
 			<Button size="sm" variant="solid" icon-left="lucide-refresh-cw" :label="`Sync ${formatNumber(mismatchDays)} days`" :loading="syncing" @click="confirmSync" />
 		</div>
-		<p class="text-[12.5px] text-ch-ink-3">
+		<p v-if="view === 'summary'" class="text-[12.5px] text-ch-ink-3">
 			Working days leave out holidays and days before joining or after leaving. Unmarked days are past working days with no
 			attendance; payroll pays them only once attendance is marked. Days in a leave application or attendance request that is still
 			open count as awaiting approval, not as unmarked.
 		</p>
-		<SegmentedTabs v-model="view" :tabs="VIEWS" />
+		<SegmentedTabs v-model="view" class="self-start" :tabs="VIEWS" />
 	</div>
 
 	<FilterBar v-model:search="search" :total="view === 'register' ? registerRows.length : filtered.length" :active="hasFilters" search-placeholder="Search name or ID" noun="employee" @clear="clear">
 		<FilterLink v-model="department" doctype="Department" placeholder="Department" :filters="scope.company ? { company: scope.company } : undefined" />
 		<Button icon-left="lucide-file-spreadsheet" label="Export (Excel)" :disabled="!exportNames.length" :loading="exporting" @click="exportRows" />
+		<span v-if="view === 'register' && register" class="inline-flex h-7 items-center gap-1.5 rounded-3 bg-[#f4f3f8] px-2.5 text-[12.5px] font-medium text-[#4f4b72]">
+			<span class="lucide-calendar-days size-3.5" aria-hidden="true" /> {{ register.dates.length }} cycle days
+		</span>
 	</FilterBar>
 
-	<AttendanceRegisterGrid v-if="view === 'register'" :rows="registerRows" :dates="register?.dates || []" :loading="registerLoading" @open-day="openDay" />
+	<template v-if="view === 'register'">
+		<AttendanceRegisterGrid :rows="registerPage" :dates="register?.dates || []" :loading="registerLoading" @open-day="openDay" />
+		<Pager v-model:page="page" v-model:page-size="pageSize" :total="registerRows.length" />
+	</template>
 	<template v-else>
 		<DataTable
 			:columns="columns"
@@ -48,7 +54,7 @@
 			empty-icon="lucide-calendar-check"
 			empty-message="No employees match these filters"
 			mobile-aside="paid_days"
-			min-width="1320px"
+			min-width="1470px"
 			@row-click="(row) => openEmployee?.(row.name)"
 			@clear-filters="clear"
 		>
@@ -137,10 +143,10 @@ const { data, loading, error, reload } = useTabData(props.scope, getAttendance)
 const canMark = computed(() => !!can("Attendance").create)
 
 const VIEWS = [
-	{ label: "Summary", value: "summary" },
 	{ label: "Register", value: "register" },
+	{ label: "Summary", value: "summary" },
 ]
-const view = ref<"summary" | "register">("summary")
+const view = ref<"summary" | "register">("register")
 // The register is loaded only while it is shown, and again when the company or cycle changes or on Refresh
 const register = ref<AttendanceRegister | null>(null)
 const registerLoading = ref(false)
@@ -202,9 +208,10 @@ const filtered = computed(() => (data.value || []).filter(FILTERS[filter.value] 
 // The register shows the employees the card filter and the search leave
 const shownNames = computed(() => new Set(filtered.value.map((r) => r.name)))
 const registerRows = computed(() => (register.value?.rows || []).filter((r) => matches(r) && (filter.value === "all" || shownNames.value.has(r.name))))
+const registerPage = computed(() => registerRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const hasFilters = computed(() => !!(search.value || department.value || filter.value !== "all"))
-watch([filter, search, department, pageSize], () => (page.value = 1))
+watch([view, filter, search, department, pageSize], () => (page.value = 1))
 
 function count(key: string) {
 	return (data.value || []).filter(FILTERS[key]).length

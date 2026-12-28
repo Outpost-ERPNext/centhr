@@ -423,7 +423,7 @@ const columns = computed<Column[]>(() => [
 		: { key: "issues", label: "Issue", width: "minmax(220px,2.2fr)" },
 	{ key: "payroll", label: "Payroll status", width: "125px" },
 	// Room for one labelled button and two icons
-	{ key: "actions", label: "", width: "212px", align: "right" },
+	{ key: "actions", label: "", width: "244px", align: "right" },
 ])
 // Each check has its own columns, so the table is as wide as their least widths, the gaps and the padding
 const minWidth = computed(() => {

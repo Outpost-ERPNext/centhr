@@ -706,6 +706,45 @@ class TestPayrollHelpers(PayrollTestCase):
 		self.assertNotIn("_Test CentHR Slip Register", [r["name"] for r in reports.get_reports()])
 
 
+class TestCompanyPayrollAccounts(PayrollTestCase):
+	"""The payroll accounts CentHr Settings keeps per company."""
+
+	def test_company_accounts_of_centhr_settings_are_booked(self):
+		"""The entry and its journal take the company's row, though the assignments name its default account."""
+		payable = make_payable(self.company, "_Test CentHR Net Salaries")
+		channel = frappe.get_doc(
+			{"doctype": "Channel", "channel": "_Test CentHR Payroll Channel", "company": self.company}
+		).insert()
+		self.map_accounts(payroll_payable_account=payable, payment_account=self.bank, channel=channel.name)
+
+		entry = frappe.get_doc("Payroll Entry", PayrollGenerator(self.company, START, END).run())
+		self.assertEqual({row.employee for row in entry.employees}, {e.name for e in self.staff})
+		self.assertEqual(
+			(entry.payroll_payable_account, entry.payment_account, entry.channel),
+			(payable, self.bank, channel.name),
+		)
+
+		PayrollRun(entry.name).run_step("submit_slips")
+		lines = frappe.get_all(
+			"Journal Entry Account",
+			{"reference_type": "Payroll Entry", "reference_name": entry.name},
+			["account", "docstatus"],
+		)
+		self.assertEqual({(line.account, line.docstatus) for line in lines}, {(payable, 0)})
+
+	def test_company_accounts_must_fit_payroll(self):
+		expense = frappe.db.get_value("Account", {"company": self.company, "root_type": "Expense", "is_group": 0})
+		for wrong in ({"payroll_payable_account": self.bank}, {"payment_account": expense}):
+			with self.assertRaises(frappe.ValidationError):
+				self.map_accounts(**wrong)
+
+	def map_accounts(self, **accounts):
+		settings_doc = frappe.get_doc("CentHr Settings")
+		row = next(row for row in settings_doc.payroll_cost_centers if row.company == self.company)
+		row.update(accounts)
+		settings_doc.save()
+
+
 class TestPayrollSettings(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -783,6 +822,23 @@ def set_up_company(company: str) -> str:
 	frappe.clear_document_cache("Company", company)
 	map_payroll_cost_center(company)
 	return payable
+
+
+def make_payable(company: str, account_name: str) -> str:
+	parent = frappe.db.get_value("Account", {"company": company, "root_type": "Liability", "is_group": 1})
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Account",
+				"account_name": account_name,
+				"company": company,
+				"parent_account": parent,
+				"account_type": "Payable",
+			}
+		)
+		.insert()
+		.name
+	)
 
 
 def map_payroll_cost_center(company: str) -> None:

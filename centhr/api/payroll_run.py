@@ -10,7 +10,7 @@ from frappe.utils import getdate
 
 from centhr.centhr.doctype.centhr_settings.centhr_settings import validate_payroll_cost_center
 from centhr.payroll_dashboard import confidential, payment_request
-from centhr.payroll_dashboard.settings import get_payroll_cost_center
+from centhr.payroll_dashboard.settings import get_payroll_accounts, get_payroll_cost_center
 
 # Bank and Cash journal entries pay the payroll out; HRMS links them to the entry by reference
 PAYOUT_VOUCHER_TYPES = ["Bank Entry", "Cash Entry"]
@@ -48,6 +48,7 @@ class PayrollGenerator:
 		self.end_date = getdate(end_date)
 		self.batch = batch
 		self.cost_center = get_cost_center(company, cost_center)
+		self.accounts = get_payroll_accounts(company)
 		self.assignments: dict[str, frappe._dict] = {}
 
 	def run(self) -> str:
@@ -99,6 +100,7 @@ class PayrollGenerator:
 			# HRMS found nobody paid from this account in this currency
 			raise NobodyToPay from None
 		self.keep_batch_employees(entry, (account, currency))
+		self.set_payable_account(entry)
 		# Asked for only once someone is paid in the currency
 		entry.exchange_rate = self.get_exchange_rate(
 			entry.currency, self.get_company_defaults().default_currency
@@ -112,6 +114,13 @@ class PayrollGenerator:
 			frappe.clear_messages()
 		check_slips_made(entry.name)
 		return entry.name
+
+	def set_payable_account(self, entry) -> None:
+		"""Book employees on the company's default account to the one CentHr Settings names. Only once they
+		are listed: HRMS finds them by the account on their salary structure assignment."""
+		default = self.get_company_defaults().default_payroll_payable_account
+		if self.accounts.payroll_payable_account and entry.payroll_payable_account == default:
+			entry.payroll_payable_account = self.accounts.payroll_payable_account
 
 	def make_entry(self, account: str | None = None, currency: str | None = None):
 		defaults = self.get_company_defaults()
@@ -130,7 +139,8 @@ class PayrollGenerator:
 				"exchange_rate": 1,
 				"payroll_payable_account": account or defaults.default_payroll_payable_account,
 				"cost_center": self.cost_center,
-				"payment_account": defaults.default_bank_account,
+				"channel": self.accounts.channel,
+				"payment_account": self.accounts.payment_account or defaults.default_bank_account,
 			}
 		)
 

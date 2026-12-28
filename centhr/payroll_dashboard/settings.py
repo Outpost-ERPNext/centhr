@@ -104,13 +104,21 @@ def save_settings(
 	return get_settings(company)
 
 
-def get_payroll_cost_center(company: str) -> str | None:
-	"""The cost centre the company's payroll is booked to (CentHr Settings > Payroll)."""
-	return frappe.db.get_value(
-		"Payroll Cost Center Default",
-		{"parenttype": permissions.SETTINGS, "parent": permissions.SETTINGS, "company": company},
-		"cost_center",
+def get_payroll_accounts(company: str) -> frappe._dict:
+	"""What the company's payroll is booked to (CentHr Settings > Payroll); empty without a row for it."""
+	return (
+		frappe.db.get_value(
+			"Payroll Cost Center Default",
+			{"parenttype": permissions.SETTINGS, "parent": permissions.SETTINGS, "company": company},
+			["channel", "cost_center", "payment_account", "payroll_payable_account"],
+			as_dict=True,
+		)
+		or frappe._dict()
 	)
+
+
+def get_payroll_cost_center(company: str) -> str | None:
+	return get_payroll_accounts(company).cost_center
 
 
 def set_payroll_cost_center(company: str, cost_center: str) -> None:

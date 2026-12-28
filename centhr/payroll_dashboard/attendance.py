@@ -21,7 +21,7 @@ CODES = {
 	"absent": "A",
 	"pending_leave": "PLA",
 	"pending_request": "ARR",
-	"holiday": "WO",
+	"holiday": "H",
 	"unmarked": "-",
 }
 # Employee columns of the attendance summary, before its counts
@@ -54,7 +54,7 @@ REGISTER_TOTALS = (
 	("L", "paid_leave"),
 	("LWP", "unpaid_leave"),
 	("A", "absent"),
-	("WO", "holidays"),
+	("H", "holidays"),
 	("Unmarked", "unmarked"),
 	("%", "percent"),
 )

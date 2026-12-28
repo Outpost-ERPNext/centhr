@@ -20,23 +20,26 @@ class CentHrSettings(Document):
 	def validate(self):
 		self.validate_iou_approvers()
 		self.validate_migration_doctypes()
-		self.validate_payroll_cost_centers()
+		self.validate_payroll_accounts()
 
 	def on_update(self):
 		# A custom section gets its tab on the Migration Tool once it is saved
 		sync_tool_fields(self)
 		sync_logger_options(self)
 
-	def validate_payroll_cost_centers(self):
-		"""One row per company, naming a ledger cost centre of that company."""
+	def validate_payroll_accounts(self):
+		"""One row per company, naming records of that company payroll can be booked to."""
 		seen = set()
 		for row in self.payroll_cost_centers:
 			if row.company in seen:
 				frappe.throw(
-					_("Row {0}: {1} has a payroll cost center already.").format(row.idx, row.company)
+					_("Row {0}: {1} is listed twice.").format(row.idx, row.company)
 				)
 			seen.add(row.company)
 			validate_payroll_cost_center(row.company, row.cost_center)
+			validate_payroll_channel(row.company, row.channel)
+			validate_payment_account(row.company, row.payment_account)
+			validate_payroll_payable_account(row.company, row.payroll_payable_account)
 
 	def validate_migration_doctypes(self):
 		"""Built-in sections stay listed, so they are turned off rather than removed; added DocTypes
@@ -101,3 +104,35 @@ def validate_payroll_cost_center(company: str, cost_center: str) -> None:
 		frappe.throw(_("Cost center {0} does not belong to company {1}.").format(cost_center, company))
 	if is_group:
 		frappe.throw(_("Cost center {0} is a group; choose one under it.").format(cost_center))
+
+
+def validate_payroll_channel(company: str, channel: str | None) -> None:
+	if channel and frappe.db.get_value("Channel", channel, "company") != company:
+		frappe.throw(_("Channel {0} does not belong to company {1}.").format(channel, company))
+
+
+def validate_payment_account(company: str, account: str | None) -> None:
+	if account and get_ledger(company, account).account_type not in ("Bank", "Cash"):
+		frappe.throw(_("Payment account {0} is not a bank or cash account.").format(account))
+
+
+def validate_payroll_payable_account(company: str, account: str | None) -> None:
+	"""HRMS submits a payroll entry only with an account of type Payable."""
+	if not account:
+		return
+	ledger = get_ledger(company, account)
+	if ledger.account_type != "Payable":
+		frappe.throw(_("Set the account type of payroll payable account {0} to Payable.").format(account))
+	if ledger.account_currency != frappe.get_cached_value("Company", company, "default_currency"):
+		frappe.throw(_("Payroll payable account {0} is not in the currency of {1}.").format(account, company))
+
+
+def get_ledger(company: str, account: str) -> frappe._dict:
+	ledger = frappe.db.get_value(
+		"Account", account, ["company", "is_group", "account_type", "account_currency"], as_dict=True
+	)
+	if not ledger or ledger.company != company:
+		frappe.throw(_("Account {0} does not belong to company {1}.").format(account, company))
+	if ledger.is_group:
+		frappe.throw(_("Account {0} is a group; choose one under it.").format(account))
+	return ledger
