@@ -1,5 +1,5 @@
 <template>
-	<QuickViewShell :open="!!employee" :loading="!data" @close="$emit('close')">
+	<QuickViewShell size="6xl" :open="!!employee" :loading="!data" @close="$emit('close')">
 		<template #header>
 			<template v-if="data">
 				<Avatar :image="data.image || undefined" :label="data.employee_name" size="xl" shape="square" />
@@ -19,15 +19,15 @@
 		</template>
 
 		<template v-if="data">
-			<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+			<div class="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 				<section v-for="group in groups" :key="group.title" class="rounded-5 border border-ch-line bg-ch-surface">
-					<h4 class="flex items-center gap-2 border-b border-ch-line px-4 py-2.5 text-[13px] font-medium text-ch-ink">
+					<h4 class="flex items-center gap-2 border-b border-ch-line px-3 py-1.5 text-[13px] font-medium text-ch-ink">
 						<span class="size-4 shrink-0 text-ch-ink-3" :class="group.icon" aria-hidden="true" />
 						{{ group.title }}
 						<StatusBadge v-if="group.badge" class="ml-auto" pill tone="red" :status="group.badge" />
 					</h4>
-					<dl class="px-4 py-1.5">
-						<div v-for="item in group.items" :key="item.label" class="flex justify-between gap-3 py-1">
+					<dl class="px-3 py-1">
+						<div v-for="item in group.items" :key="item.label" class="flex justify-between gap-3 py-0.5">
 							<dt class="shrink-0 text-ch-ink-3">{{ item.label }}</dt>
 							<dd class="truncate text-right" :class="item.warn ? 'font-medium text-ch-amber-ink' : 'text-ch-ink'" :title="item.value || undefined">{{ item.value || "—" }}</dd>
 						</div>
@@ -35,7 +35,7 @@
 				</section>
 			</div>
 
-			<div class="mt-1 flex flex-wrap items-center gap-2">
+			<div class="flex shrink-0 flex-wrap items-center gap-2">
 				<span class="lucide-receipt size-4 text-ch-ink-3" aria-hidden="true" />
 				<h4 class="text-[13px] font-medium text-ch-ink">{{ from ? "Salary slip of this cycle" : "Latest salary slip" }}</h4>
 				<template v-if="data.salary_slip">
@@ -178,20 +178,14 @@ interface Group {
 const groups = computed<Group[]>(() => {
 	const d = data.value!
 	const assignment = d.assignment
-		return [
+	return [
 		{
-			title: "Salary structure",
-			icon: "lucide-layers",
+			title: "Salary & payment",
+			icon: "lucide-landmark",
 			badge: assignment ? undefined : "Missing assignment",
 			items: [
 				{ label: "Structure name", value: assignment?.salary_structure || "None" },
 				{ label: "Effective date", value: assignment && formatDateShort(assignment.from_date) },
-			],
-		},
-		{
-			title: "Banking & payment details",
-			icon: "lucide-landmark",
-			items: [
 				{ label: "Bank name", value: d.bank_name || "Not configured", warn: !d.bank_name },
 				{ label: "Account number", value: d.bank_ac_no },
 				{ label: "Payment mode", value: d.salary_mode },

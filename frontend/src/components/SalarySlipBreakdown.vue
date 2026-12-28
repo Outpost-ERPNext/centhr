@@ -1,5 +1,5 @@
 <template>
-	<div class="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-5 border border-ch-line bg-ch-surface px-4 py-2.5">
+	<div class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 rounded-5 border border-ch-line bg-ch-surface px-3 py-1.5">
 		<span v-for="item in days" :key="item.label" class="flex items-center gap-1.5">
 			<span class="flex size-6 items-center justify-center rounded-full" :class="item.tone ? `bg-ch-${item.tone}-bg text-ch-${item.tone}-ink` : 'bg-ch-subtle text-ch-ink-3'" aria-hidden="true">
 				<span class="size-3.5" :class="item.icon" />
@@ -18,7 +18,7 @@
 		</button>
 		<span class="ml-auto text-[12.5px] tabular-nums text-ch-ink-3">{{ formatDateShort(slip.start_date) }} → {{ formatDateShort(slip.end_date) }}</span>
 	</div>
-	<div v-if="showDays && irregular.length" class="flex flex-col gap-2 rounded-5 border border-ch-line bg-ch-surface px-4 py-2.5">
+	<div v-if="showDays && irregular.length" class="flex shrink-0 flex-col gap-2 rounded-5 border border-ch-line bg-ch-surface px-4 py-2.5">
 		<div v-for="group in dayGroups" :key="group.label" class="flex flex-wrap items-center gap-1.5">
 			<span class="mr-1 text-[11.5px] font-medium uppercase tracking-wide text-ch-ink-3">{{ group.label }}</span>
 			<span
@@ -32,16 +32,16 @@
 
 	<slot />
 
-	<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+	<div class="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-2">
 		<section v-for="part in parts" :key="part.title" class="flex flex-col overflow-hidden rounded-5 border border-ch-line bg-ch-surface">
-			<header class="flex items-center gap-2 px-4 py-2.5" :class="`bg-ch-${part.tone}-bg text-ch-${part.tone}-ink`">
+			<header class="flex items-center gap-2 px-3 py-1.5" :class="`bg-ch-${part.tone}-bg text-ch-${part.tone}-ink`">
 				<span class="size-4 shrink-0" :class="part.icon" aria-hidden="true" />
 				<h4 class="text-[12px] font-semibold uppercase tracking-wide">{{ part.title }}</h4>
 				<span class="text-[12px]">({{ part.lines.length }} {{ part.lines.length === 1 ? "item" : "items" }})</span>
-				<span class="ml-auto font-semibold tabular-nums">{{ money(part.total) }}</span>
+				<span class="ml-auto text-[14px] font-semibold tabular-nums" :title="part.totalLabel">{{ money(part.total) }}</span>
 			</header>
-			<dl class="max-h-60 flex-1 overflow-y-auto px-4">
-				<div v-for="line in part.lines" :key="line.salary_component" class="flex items-center justify-between gap-3 border-b border-ch-line py-2 last:border-b-0">
+			<dl class="px-3">
+				<div v-for="line in part.lines" :key="line.salary_component" class="flex items-center justify-between gap-3 border-b border-ch-line py-1 last:border-b-0">
 					<dt class="flex min-w-0 items-center gap-1.5 text-ch-ink">
 						<span class="truncate">{{ line.salary_component }}</span>
 						<StatusBadge v-if="line.salary_component === slip.iou_component" pill tone="amber" status="Advance recovery" />
@@ -50,10 +50,6 @@
 				</div>
 				<p v-if="!part.lines.length" class="py-3 text-ch-ink-3">None</p>
 			</dl>
-			<footer class="flex items-center justify-between gap-3 border-t border-ch-line bg-ch-subtle px-4 py-2.5">
-				<span class="text-[11.5px] font-medium uppercase tracking-wide text-ch-ink-3">{{ part.totalLabel }}</span>
-				<span class="text-[15px] font-semibold tabular-nums" :class="`text-ch-${part.tone}-ink`">{{ money(part.total) }}</span>
-			</footer>
 		</section>
 	</div>
 </template>
